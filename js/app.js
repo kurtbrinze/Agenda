@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.21';
+const VERSION = 'V.2026.22';
 const CHANGELOG = [
+  ['V.2026.22', '2026-11-30', 'Ayudante fijo por chofer (Parámetros › Colaboradores): al elegir al chofer en una ruta se pone su ayudante; en el día se puede cambiar.'],
   ['V.2026.21', '2026-11-30', 'Debajo de la fecha del día: el lote de producción y la semana Walmart (SMWM). El desfase lo manda Lotes y Vencimientos desde el Centro.'],
   ['V.17', '2026-11-26', 'Motivos de ausencia configurables en Parámetros: nombre, color, días por defecto, aviso por WhatsApp y si bloquea rutas. Se pueden agregar motivos nuevos.'],
   ['V.16', '2026-11-26', 'Nuevo tipo de ausencia “Cita IGSS” en verde, separado de “Suspensión IGSS” (azul); con su botón, leyenda, plantilla de WhatsApp y aviso al registrarla.'],
@@ -425,6 +426,7 @@ function applyFilters() {
   });
 }
 document.addEventListener('input', (ev) => {
+  if (ev.target.matches('[data-ayfq]')) { const q = norm(ev.target.value); document.querySelectorAll('[data-ayfn]').forEach((b) => { b.hidden = !!q && !b.dataset.ayfn.includes(q); }); return; }
   if (ev.target.dataset && 'pksearch' in ev.target.dataset) {
     const words = norm(ev.target.value).split(' ').filter(Boolean);
     ev.target.closest('.pk-panel').querySelectorAll('.pk-row').forEach((b) => { b.style.display = words.every((w) => (b.dataset.s || '').includes(w)) ? '' : 'none'; });
@@ -701,7 +703,7 @@ function viewParams() {
     body = `<div class="sec-h"><h2>Colaboradores <span class="small muted">· ${activePeople().length} activos</span></h2>
       <div class="row">${[['todos', 'Todos'], ['chofer', 'Choferes'], ['ayudante', 'Ayudantes'], ['otro', 'Otros']].map(([k, l]) => `<button class="tab ${f === k ? 'on' : ''}" data-act="pf" data-k="${k}">${l}</button>`).join('')}<button class="btn sm dark" data-act="person-new">+ Colaborador</button></div></div>
       <input class="inp" style="max-width:340px" type="search" placeholder="Buscar nombre, tarjeta o puesto…" value="${esc(ui.peopleQ)}" data-filter="people" aria-label="Buscar colaborador">
-      <div class="pgrid" id="people-grid">${list.map((p) => { const a = absencesOn(todayISO()).find((x) => x.personId === p.id && absT.has(p.id)); return `<button class="pcard ${p.activo === false ? 'inactive' : ''}" data-act="person-edit" data-id="${p.id}" data-s="${esc(norm([p.nombre, p.tarjeta, p.puesto, roleLabel(p), p.area].join(' ')))}"><div class="row" style="justify-content:space-between;width:100%"><b>${esc(p.nombre)}</b>${a ? `<span class="pill t-${a.tipo}">${TIPOS[a.tipo].label}</span>` : ''}</div><span class="role ${p.rol}">${esc(roleLabel(p))}</span><span class="small muted">${p.tarjeta ? 'Tarjeta ' + esc(p.tarjeta) : 'Sin tarjeta'}${p.rol !== 'otro' && p.puesto && p.puesto !== ROLES[p.rol] ? ' · ' + esc(p.puesto) : ''}${p.area ? ' · ' + esc(p.area) : ''}</span></button>`; }).join('')}</div><div class="empty hidden" data-noresult="people">Sin coincidencias. Revisa la ortografía o búscalo por número de tarjeta.</div>`;
+      <div class="pgrid" id="people-grid">${list.map((p) => { const a = absencesOn(todayISO()).find((x) => x.personId === p.id && absT.has(p.id)); return `<button class="pcard ${p.activo === false ? 'inactive' : ''}" data-act="person-edit" data-id="${p.id}" data-s="${esc(norm([p.nombre, p.tarjeta, p.puesto, roleLabel(p), p.area].join(' ')))}"><div class="row" style="justify-content:space-between;width:100%"><b>${esc(p.nombre)}</b>${a ? `<span class="pill t-${a.tipo}">${TIPOS[a.tipo].label}</span>` : ''}</div><span class="role ${p.rol}">${esc(roleLabel(p))}</span><span class="small muted">${p.tarjeta ? 'Tarjeta ' + esc(p.tarjeta) : 'Sin tarjeta'}${p.rol !== 'otro' && p.puesto && p.puesto !== ROLES[p.rol] ? ' · ' + esc(p.puesto) : ''}${p.area ? ' · ' + esc(p.area) : ''}</span>${isChofer(p) && (p.ayudantesFijos || []).length ? `<span class="small" style="color:var(--rz-tx2,#9CA3AF)">Ayudante fijo: ${esc(p.ayudantesFijos.map(pname).join(', '))}</span>` : ''}</button>`; }).join('')}</div><div class="empty hidden" data-noresult="people">Sin coincidencias. Revisa la ortografía o búscalo por número de tarjeta.</div>`;
   } else if (t === 'clientes') {
     body = `<div class="sec-h"><h2>Clientes</h2><button class="btn sm dark" data-act="client-new">+ Cliente</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Cliente</th><th>Registra parrillas</th><th>Estado</th></tr>${all('clients').sort(byName).map((c) => `<tr class="click" data-act="client-edit" data-id="${c.id}"><td><b>${esc(c.nombre)}</b></td><td>${c.usaParrillas ? 'Sí' : '—'}</td><td>${c.activo === false ? 'Inactivo' : 'Activo'}</td></tr>`).join('')}</table></div>`;
@@ -886,8 +888,8 @@ function redraw() {
 function onPick(key, id) {
   const [k, n] = key.split(':'); const i = +n;
   const toggle = (arr) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
-  if (k === 'rt') { const c = modalCtx.r.camiones[i]; c.truck = id; const t = get('trucks', id); if (t && t.choferModo !== 'varios' && t.chofer) c.chofer = t.chofer; openPick = null; }
-  else if (k === 'rc') { modalCtx.r.camiones[i].chofer = id; openPick = null; }
+  if (k === 'rt') { const c = modalCtx.r.camiones[i]; c.truck = id; const t = get('trucks', id); if (t && t.choferModo !== 'varios' && t.chofer && c.chofer !== t.chofer) { const ant = c.chofer; c.chofer = t.chofer; ponerAyudanteFijo(i, ant); } openPick = null; }
+  else if (k === 'rc') { const ant = modalCtx.r.camiones[i].chofer; modalCtx.r.camiones[i].chofer = id; ponerAyudanteFijo(i, ant); openPick = null; }
   else if (k === 'ra') { const c = modalCtx.r.camiones[i]; c.ayudantes = toggle(c.ayudantes || []); }
   else if (k === 'ap') { modalCtx.a.personId = id; openPick = null; }
   else if (k === 'tc') { modalCtx.t.chofer = id; openPick = null; }
@@ -903,6 +905,20 @@ function onPick(key, id) {
   redraw();
 }
 
+/* Al elegir chofer: si el camión no tiene ayudantes (o tiene los fijos del chofer anterior), se ponen los
+   ayudantes fijos del nuevo chofer que estén disponibles ese día. Siempre se pueden cambiar. */
+function ponerAyudanteFijo(ci, choferAnt) {
+  const c = modalCtx.r.camiones[ci], p = get('people', c.chofer);
+  const fijos = (p && p.ayudantesFijos || []).filter((x) => { const q = get('people', x); return q && q.activo !== false; });
+  const antFijos = ((get('people', choferAnt) || {}).ayudantesFijos || []);
+  const actuales = c.ayudantes || [];
+  if (actuales.length && !actuales.every((x) => antFijos.includes(x))) return;
+  if (!fijos.length) { if (actuales.length) c.ayudantes = []; return; }
+  const na = unavailable(modalCtx.idx, modalCtx.r, ci);
+  const ok = fijos.filter((x) => !na.has(x)), no = fijos.filter((x) => na.has(x));
+  c.ayudantes = ok;
+  if (no.length) toast(no.map((x) => pname(x) + ' (' + na.get(x).label + ')').join(', ') + ': elige otro ayudante');
+}
 /* Personas no disponibles para el camión ci de la ruta en edición: ausentes o ya asignadas ese día */
 function unavailable(idx, r, ci) {
   const m = new Map();
@@ -1297,7 +1313,16 @@ function drawSimple() {
   if (sk === 'person') f = inp('nombre', 'Nombre') + inp('tarjeta', 'Número de tarjeta', 'text', 'inputmode="numeric" autocomplete="off"')
     + `<div class="field"><span class="flabel">Rol</span><div class="chips">${Object.entries(ROLES).map(([k, l]) => `<button type="button" class="chip ${r.rol === k ? 'on' : ''}" data-sact="rol" data-k="${k}">${l}</button>`).join('')}</div></div>`
     + inp('puesto', r.rol === 'otro' ? 'Puesto (empacador, verificadora…)' : 'Puesto (opcional)', 'text', 'list="puestos"') + `<datalist id="puestos">${[...new Set([...PUESTOS, ...all('people').map((x) => x.puesto).filter(Boolean)])].sort().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`
-    + inp('area', 'Área') + tog('activo', 'Estado', 'Activo', 'Inactivo');
+    + inp('area', 'Área')
+    + ((r.rol === 'chofer' || r.rol === 'ambos') ? (() => {
+      /* Ayudante fijo: al poner a este chofer en una ruta, sus ayudantes se llenan solos (se pueden cambiar en el día). */
+      const sel = r.ayudantesFijos || [];
+      const ays = people().filter((x) => x.id !== r.id && x.activo !== false && isAyud(x)).sort(byName);
+      return `<div class="field"><span class="flabel">Ayudante fijo <span class="small muted">· se pone solo al elegir a este chofer en una ruta; en el día se puede cambiar</span></span>
+        <input class="inp" type="search" placeholder="Buscar ayudante…" data-ayfq style="max-width:260px;margin-bottom:6px" aria-label="Buscar ayudante">
+        <div class="chips" style="max-height:150px;overflow:auto">${ays.map((x) => `<button type="button" class="chip ${sel.includes(x.id) ? 'on' : ''}" data-sact="ayf" data-k="${x.id}" data-ayfn="${esc(norm(x.nombre))}">${esc(x.nombre)}</button>`).join('')}</div></div>`;
+    })() : '')
+    + tog('activo', 'Estado', 'Activo', 'Inactivo');
   if (sk === 'client') f = inp('nombre', 'Nombre') + tog('usaParrillas', 'Registra parrillas del pedido', 'Sí', 'No') + tog('activo', 'Estado', 'Activo', 'Inactivo');
   if (sk === 'prod') f = inp('codigo', 'Código') + inp('desc', 'Descripción (opcional)') + inp('orden', 'Orden en la lista', 'number');
   if (sk === 'hol') f = inp('fecha', 'Fecha', 'date') + inp('nombre', 'Nombre') + tog('medio', 'Duración', 'Medio día', 'Día completo');
@@ -1308,6 +1333,7 @@ function simpleAction(act, el) {
   const { r, def, sk } = modalCtx;
   if (act === 'set') r[el.dataset.k] = !!el.dataset.v;
   else if (act === 'rol') { r.rol = el.dataset.k; if (r.rol === 'otro' && r.area === 'Despacho') r.area = ''; }
+  else if (act === 'ayf') { const id = el.dataset.k, a = r.ayudantesFijos || []; r.ayudantesFijos = a.includes(id) ? a.filter((x) => x !== id) : [...a, id]; }
   else if (act === 'del') { const id = r.id; return confirmBox('¿Borrar este registro?', 'Borrar', true).then((ok) => { if (ok) del(def.col, id); render(); }); }
   else if (act === 'save') {
     if (sk === 'prod') { if (!String(r.codigo).trim()) return toast('Escribe el código'); r.orden = +r.orden || 0; }
@@ -1614,6 +1640,6 @@ function start() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
 }
-window.__agenda = { wmWeek, mergeCols, get S() { return S; } };
+window.__agenda = { wmWeek, mergeCols, people, get, pname, simpleModal, rutaModal, onPick, get S() { return S; }, get ctx() { return modalCtx; } };
 start();
 })();
