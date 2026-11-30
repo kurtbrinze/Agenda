@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.20';
+const VERSION = 'V.2026.21';
 const CHANGELOG = [
+  ['V.2026.21', '2026-11-30', 'Debajo de la fecha del día: el lote de producción y la semana Walmart (SMWM). El desfase lo manda Lotes y Vencimientos desde el Centro.'],
   ['V.17', '2026-11-26', 'Motivos de ausencia configurables en Parámetros: nombre, color, días por defecto, aviso por WhatsApp y si bloquea rutas. Se pueden agregar motivos nuevos.'],
   ['V.16', '2026-11-26', 'Nuevo tipo de ausencia “Cita IGSS” en verde, separado de “Suspensión IGSS” (azul); con su botón, leyenda, plantilla de WhatsApp y aviso al registrarla.'],
   ['V.15', '2026-11-26', 'Centro de Control: al volver a la Agenda dentro del centro trae lo último de la nube; si ahí la sincronización está apagada, aviso para activarla. Además le manda al centro el resumen de hoy y del próximo día con actividad (rutas, empaques, personal, ausencias, reuniones y notas) para su tarjeta del inicio.'],
@@ -118,6 +119,17 @@ function wmStart(y) {
   let diff = 6 - f.getDay();
   if (diff > 3) diff -= 7;
   return toISO(new Date(y, 1, 1 + diff, 12));
+}
+/* Lote del día = número de serie de Excel + desfase (C1) del mes. Lotes y Vencimientos
+   manda los desfases por el Centro (cc:lotes); sin ellos se usa 25. */
+const LOTES_K = 'agenda.lotes';
+function loteDia(iso) {
+  let L = {}; try { L = JSON.parse(localStorage.getItem(LOTES_K) || '{}') || {}; } catch (_) {}
+  const k = iso.slice(0, 7); let v = 25;
+  if (L.meses && L.meses[k] != null) v = Number(L.meses[k]);
+  else (L.desfases || []).slice().sort((a, b) => (a.desde < b.desde ? -1 : 1)).forEach((x) => { if (x.desde <= k) v = Number(x.valor); });
+  const [y, m, d] = iso.split('-').map(Number);
+  return String(Math.round(Date.UTC(y, m - 1, d) / 864e5) + 25569 + v).padStart(6, '0');
 }
 function wmWeek(iso) {
   let y = parse(iso).getFullYear();
@@ -446,7 +458,7 @@ function viewDay() {
     <div class="dnav">
       <button class="btn icon" data-act="day-prev" aria-label="Día anterior">${ic('left')}</button>
       <label class="datepick"><div class="dtitle">${DIAS[dow(iso)]} ${fmtLong(iso)}</div>
-        <div class="dsub">Semana Walmart <b>${wmWeek(iso)}</b>${iso === todayISO() ? ' · Hoy' : ''}</div>
+        <div class="dsub">Lote <b>${loteDia(iso)}</b> · SMWM <b>${wmWeek(iso)}</b>${iso === todayISO() ? ' · Hoy' : ''}</div>
         <input type="date" value="${iso}" data-change="day-pick" aria-label="Elegir fecha"></label>
       <button class="btn icon" data-act="day-next" aria-label="Día siguiente">${ic('right')}</button>
     </div>
@@ -1552,6 +1564,11 @@ function avisoCentro() {
 window.addEventListener('message', (ev) => {
   if (!ev.data) return;
   if (ev.data.tipo === 'cc:resumen') { resumenCentro(true); return; }
+  if (ev.data.tipo === 'cc:lotes') {
+    const nuevo = JSON.stringify({ desfases: ev.data.desfases || [], meses: ev.data.meses || {} });
+    if (localStorage.getItem(LOTES_K) !== nuevo) { localStorage.setItem(LOTES_K, nuevo); try { render(); } catch (_) {} }
+    return;
+  }
   if (ev.data.tipo !== 'cc:mostrar') return;
   if (localStorage.getItem(LS_KEY)) syncNow(); else avisoCentro();
 });
