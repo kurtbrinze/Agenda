@@ -352,3 +352,5 @@ a{color:var(--rz-link,#D1D5DB)}
   .p-sum table{width:100%;border-collapse:collapse;font-size:9.5pt}
   .p-sum td,.p-sum th{border:1px solid #999;padding:3px 6px;text-align:left}
 }
+
+.tl .dh.sel{outline:2px solid var(--rz-tx,#F3F4F6);outline-offset:-2px}

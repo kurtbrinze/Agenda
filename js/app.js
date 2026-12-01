@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.22';
+const VERSION = 'V.2026.23';
 const CHANGELOG = [
+  ['V.2026.23', '2026-12-01', 'Ausencias: antes de la línea de tiempo, la lista de quién está fuera el día elegido (permisos, vacaciones, IGSS y otros) con choferes y ayudantes; se cambia el día con la fecha o tocando el día.'],
   ['V.2026.22', '2026-11-30', 'Ayudante fijo por chofer (Parámetros › Colaboradores): al elegir al chofer en una ruta se pone su ayudante; en el día se puede cambiar.'],
   ['V.2026.21', '2026-11-30', 'Debajo de la fecha del día: el lote de producción y la semana Walmart (SMWM). El desfase lo manda Lotes y Vencimientos desde el Centro.'],
   ['V.17', '2026-11-26', 'Motivos de ausencia configurables en Parámetros: nombre, color, días por defecto, aviso por WhatsApp y si bloquea rutas. Se pueden agregar motivos nuevos.'],
@@ -593,7 +594,8 @@ function viewAbsences() {
   const cls = (iso) => (iso === todayISO() ? 'tod' : dow(iso) === 0 ? 'sun' : holSet.has(iso) ? 'hol' : '');
   const cols = `grid-template-columns:150px repeat(${N}, minmax(22px,1fr))`;
   let head = `<div class="tl" style="${cols}"><div></div>`;
-  days.forEach((iso, i) => { head += `<div class="dh ${cls(iso)}" style="grid-column:${i + 2}"><span>${DIAS_C[dow(iso)][0]}</span><b>${parse(iso).getDate()}</b>${parse(iso).getDate() === 1 || i === 0 ? `<span>${MES_C[parse(iso).getMonth()]}</span>` : ''}</div>`; });
+  const dsel = ui.absDia || todayISO();
+  days.forEach((iso, i) => { head += `<div class="dh ${cls(iso)}${iso === dsel ? ' sel' : ''}" style="grid-column:${i + 2};cursor:pointer" data-act="abs-dia" data-d="${iso}" title="Ver quién falta el ${fmtShort(iso)}"><span>${DIAS_C[dow(iso)][0]}</span><b>${parse(iso).getDate()}</b>${parse(iso).getDate() === 1 || i === 0 ? `<span>${MES_C[parse(iso).getMonth()]}</span>` : ''}</div>`; });
   head += '</div>';
   const rows = pids.map((pid) => {
     let r = `<div class="tl" style="${cols}"><div class="name" style="grid-row:1;grid-column:1"><b>${esc(pname(pid))}</b></div>`;
@@ -612,9 +614,31 @@ function viewAbsences() {
       <button class="btn icon" data-act="tl-next" aria-label="Siguiente">${ic('right')}</button></div>
       <div class="row acts"><button class="btn" data-act="tl-today">Hoy</button><button class="btn dark" data-act="abs-new" data-tipo="vacaciones">+ Solicitud de vacaciones</button><button class="btn" data-act="abs-new" data-tipo="falta">+ Otra ausencia</button></div></div>
     <div class="legend"><span><i class="bg-vacaciones"></i>Vacaciones confirmadas</span><span><i style="border:2px dashed var(--rz-tx2,#9CA3AF)"></i>Vacaciones solicitadas (aprox.)</span>${tiposActivos().filter(([k]) => k !== 'vacaciones').map(([k, t]) => `<span><i class="bg-${k}"></i>${esc(t.label)}</span>`).join('')}<span><i style="background:#1A1D22;border:1px solid #323741"></i>Domingo</span><span><i style="background:rgba(217,119,6,.15);border:1px solid rgba(217,119,6,.3)"></i>Feriado</span></div>
+    ${absDiaHtml(dsel)}
     <div class="tl-wrap">${head}${rows || '<div class="empty" style="padding:16px">Sin ausencias en este período.</div>'}</div>
     <div class="panel" style="margin-top:16px"><h2 style="font-size:16px">Vacaciones pendientes de confirmar por RRHH</h2>
       ${pend.length ? pend.map((a) => `<div class="row"><span><b>${esc(pname(a.personId))}</b> · ${fmtRange(a.desde, a.hasta)}</span><span class="spacer"></span><button class="btn sm" data-act="abs-edit" data-id="${a.id}">Confirmar fechas</button></div>`).join('') : '<div class="empty">Ninguna.</div>'}</div>`;
+}
+
+/* Quién está fuera un día: para decidir si se puede dar otro permiso. Se cambia el día con la fecha o tocando
+   el día en la línea de tiempo. */
+function absDiaHtml(iso) {
+  const l = absencesOn(iso).map((a) => ({ a, p: get('people', a.personId) || {} }))
+    .sort((x, y) => (TIPOS[x.a.tipo].label || '').localeCompare(TIPOS[y.a.tipo].label || '', 'es') || (x.p.nombre || '').localeCompare(y.p.nombre || '', 'es'));
+  const cuenta = (f) => l.filter((x) => f(x.p)).length;
+  const porTipo = {}; l.forEach((x) => { porTipo[x.a.tipo] = (porTipo[x.a.tipo] || 0) + 1; });
+  const diasDe = (a) => diffDays(a.desde, a.hasta || a.desde) + 1;
+  return `<div class="panel" style="margin-bottom:16px">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px"><h2 style="font-size:16px;margin:0">Fuera el ${DIAS[dow(iso)].toLowerCase()} ${fmtLong(iso)}</h2>
+      <div class="row" style="gap:8px;flex-wrap:nowrap;width:auto"><button class="btn sm icon" data-act="abs-dia" data-d="${addDays(iso, -1)}" aria-label="Día anterior">${ic('left')}</button>
+      <input class="inp" type="date" value="${iso}" data-absdia style="max-width:170px" aria-label="Día">
+      <button class="btn sm icon" data-act="abs-dia" data-d="${addDays(iso, 1)}" aria-label="Día siguiente">${ic('right')}</button></div></div>
+    <div class="small muted" style="margin:6px 0 10px">${l.length ? `<b>${l.length}</b> fuera · ${cuenta(isChofer)} choferes · ${cuenta(isAyud)} ayudantes · ` + Object.entries(porTipo).map(([k, n]) => `${esc(TIPOS[k].label)} ${n}`).join(' · ') : 'Nadie con permiso, vacaciones, IGSS u otra ausencia ese día.'}</div>
+    ${l.length ? `<div class="tbl-wrap"><table class="tbl"><tr><th>Colaborador</th><th>Puesto</th><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Días</th><th>Estado</th><th>Motivo</th></tr>
+      ${l.map(({ a, p }) => `<tr class="click" data-act="abs-edit" data-id="${a.id}"><td><b>${esc(p.nombre || '—')}</b>${p.tarjeta ? ` <span class="small muted">${esc(p.tarjeta)}</span>` : ''}</td><td>${esc(puestoOf(p))}</td>
+        <td><span class="pill t-${a.tipo}">${esc(TIPOS[a.tipo].label)}</span></td><td>${fmtShort(a.desde)}</td><td>${fmtShort(a.hasta || a.desde)}</td><td>${diasDe(a)}</td>
+        <td>${a.tipo === 'vacaciones' ? (a.estado === 'solicitada' ? 'Solicitada (aprox.)' : 'Confirmada') : '—'}</td><td>${esc(a.motivo || '')}</td></tr>`).join('')}</table></div>` : ''}
+  </div>`;
 }
 
 /* ---------------- Vista: Consultas ---------------- */
@@ -1437,7 +1461,8 @@ document.addEventListener('click', async (ev) => {
     case 'wa-edit-tpl': { const a = get('absences', el.dataset.id); closeModal(); ui.waKind = a ? waKind(a) : 'permiso'; ui.waDraft = null; go('ajustes'); setTimeout(() => { const w = document.getElementById('wa-settings'); w && w.scrollIntoView({ block: 'start' }); }, 50); break; }
     case 'tl-prev': ui.tlStart = addDays(ui.tlStart, -28); render(); break;
     case 'tl-next': ui.tlStart = addDays(ui.tlStart, 28); render(); break;
-    case 'tl-today': ui.tlStart = addDays(mondayOf(todayISO()), -7); render(); break;
+    case 'tl-today': ui.tlStart = addDays(mondayOf(todayISO()), -7); ui.absDia = todayISO(); render(); break;
+    case 'abs-dia': ui.absDia = el.dataset.d; render(); break;
     case 'q-tab': ui.q.tipo = el.dataset.k; render(); break;
     case 'ptab': ui.paramTab = el.dataset.k; render(); break;
     case 'pf': ui.peopleFilter = el.dataset.k; render(); break;
@@ -1464,6 +1489,7 @@ document.addEventListener('click', async (ev) => {
 
 document.addEventListener('change', (ev) => {
   const el = ev.target;
+  if (el.matches('[data-absdia]')) { if (el.value) { ui.absDia = el.value; render(); } return; }
   if (el.dataset.rchange) return rutaChange(el.dataset.rchange, el);
   if (el.dataset.achange) { modalCtx.a[el.dataset.achange] = el.value; if (el.dataset.achange === 'desde' && modalCtx.a.hasta < el.value) modalCtx.a.hasta = addDays(el.value, TIPOS[modalCtx.a.tipo].dias - 1); if (el.dataset.achange !== 'motivo') drawAbs(); return; }
   if (el.dataset.tchange) { modalCtx.t[el.dataset.tchange] = el.value; return; }
@@ -1640,6 +1666,6 @@ function start() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
 }
-window.__agenda = { wmWeek, mergeCols, people, get, pname, simpleModal, rutaModal, onPick, get S() { return S; }, get ctx() { return modalCtx; } };
+window.__agenda = { wmWeek, mergeCols, people, get, put, pname, simpleModal, rutaModal, onPick, get S() { return S; }, get ctx() { return modalCtx; } };
 start();
 })();
