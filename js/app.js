@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.26';
+const VERSION = 'V.2026.27';
 const CHANGELOG = [
+  ['V.2026.27', '2026-12-02', 'Tablas: las columnas se mueven arrastrando el encabezado y las filas se ordenan tocándolo (regla de todas las apps del Centro).'],
   ['V.2026.26', '2026-12-02', 'Un chofer o ayudante ya asignado ese día (otra ruta o apoyo Z18) se puede volver a elegir, por ejemplo un viaje a Z18 y luego su ruta; queda avisado como doble asignación. Las ausencias siguen bloqueando.'],
   ['V.2026.25', '2026-12-02', 'Enviar por WhatsApp: solo el menú Compartir del sistema; ya no abre WhatsApp en el navegador.'],
   ['V.2026.24', '2026-12-02', 'Enviar por WhatsApp en la laptop abre el menú Compartir del sistema (la app de WhatsApp), igual que Entregas a CEDI y Resumen Rutas; ya no WhatsApp Web.'],
