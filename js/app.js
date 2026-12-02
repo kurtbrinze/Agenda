@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.23';
+const VERSION = 'V.2026.24';
 const CHANGELOG = [
+  ['V.2026.24', '2026-12-02', 'Enviar por WhatsApp en la laptop abre el menú Compartir del sistema (la app de WhatsApp), igual que Entregas a CEDI y Resumen Rutas; ya no WhatsApp Web.'],
   ['V.2026.23', '2026-12-01', 'Ausencias: antes de la línea de tiempo, la lista de quién está fuera el día elegido (permisos, vacaciones, IGSS y otros) con choferes y ayudantes; se cambia el día con la fecha o tocando el día.'],
   ['V.2026.22', '2026-11-30', 'Ayudante fijo por chofer (Parámetros › Colaboradores): al elegir al chofer en una ruta se pone su ayudante; en el día se puede cambiar.'],
   ['V.2026.21', '2026-11-30', 'Debajo de la fecha del día: el lote de producción y la semana Walmart (SMWM). El desfase lo manda Lotes y Vencimientos desde el Centro.'],
@@ -1235,18 +1236,19 @@ async function waAction(act) {
     try { await navigator.clipboard.writeText(text); toast('Mensaje copiado'); } catch (e) { $('#wa-text').select(); toast('Selecciona y copia el texto'); }
     return;
   }
-  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  /* Igual que Entregas a CEDI y Resumen Rutas: el menú Compartir del sistema, que en la laptop abre
+     la app de WhatsApp. Si el equipo no lo tiene, se abre la app de WhatsApp directo con el texto. */
   let ok = false;
-  if (mobile && navigator.share) {
+  if (navigator.share && (!navigator.canShare || navigator.canShare({ text }))) {
     try { await navigator.share({ text }); ok = true; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
   if (!ok) {
     try { await navigator.clipboard.writeText(text); } catch (e) { /* sin permiso de portapapeles */ }
-    window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    location.href = 'whatsapp://send?text=' + encodeURIComponent(text);
   }
   const a = get('absences', id);
   if (a) { const c = clone(a); c.comunicado = Date.now(); put('absences', c); }
-  closeModal(); render(); toast(ok ? 'Mensaje compartido' : 'WhatsApp abierto · el mensaje también quedó copiado');
+  closeModal(); render(); toast(ok ? 'Mensaje compartido' : 'Abriendo la app de WhatsApp · el mensaje también quedó copiado');
 }
 
 /* Editor de motivos de ausencia */
