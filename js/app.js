@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.25';
+const VERSION = 'V.2026.26';
 const CHANGELOG = [
+  ['V.2026.26', '2026-12-02', 'Un chofer o ayudante ya asignado ese día (otra ruta o apoyo Z18) se puede volver a elegir, por ejemplo un viaje a Z18 y luego su ruta; queda avisado como doble asignación. Las ausencias siguen bloqueando.'],
   ['V.2026.25', '2026-12-02', 'Enviar por WhatsApp: solo el menú Compartir del sistema; ya no abre WhatsApp en el navegador.'],
   ['V.2026.24', '2026-12-02', 'Enviar por WhatsApp en la laptop abre el menú Compartir del sistema (la app de WhatsApp), igual que Entregas a CEDI y Resumen Rutas; ya no WhatsApp Web.'],
   ['V.2026.23', '2026-12-01', 'Ausencias: antes de la línea de tiempo, la lista de quién está fuera el día elegido (permisos, vacaciones, IGSS y otros) con choferes y ayudantes; se cambia el día con la fecha o tocando el día.'],
@@ -507,7 +508,7 @@ function viewDay() {
       <input id="z-${t.id}" class="inp num" type="number" min="0" inputmode="numeric" value="${day.z18.viajes[t.id] ?? ''}" placeholder="0" data-change="z18-v" data-t="${t.id}"></div>`).join('');
   const apoyoTrucks = trucks().filter((t) => truckOn(t) || (day.z18.apoyo || []).some((a) => a.truck === t.id));
   const choferes = activePeople().filter(isChofer);
-  const naApo = (a) => { const m = unavailable(-1, { camiones: [] }, 0); if (a.chofer && m.get(a.chofer) && m.get(a.chofer).label === 'apoyo Z18') m.delete(a.chofer); return m; };
+  const naApo = (a) => { const m = unavailable(-1, { camiones: [] }, 0); if (a.chofer && m.get(a.chofer) && m.get(a.chofer).label === 'en apoyo Z18') m.delete(a.chofer); return m; };
   const apo = (day.z18.apoyo || []).map((a, i) => `<div class="apo-row ${openPick && openPick.endsWith(':' + i) && /^d[tc]:/.test(openPick) ? 'pk-open' : ''}">
       <div class="pk-cell">${picker('dt:' + i, { layout: 'truck', compact: true, label: 'Camión de apoyo', rows: apoyoTrucks.slice().sort(byCapacity).map((t) => truckRow(t)), sel: a.truck, placeholder: 'Camión…', none: 'Sin camión' })}</div>
       <div class="pk-cell">${(() => { const m = naApo(a); return picker('dc:' + i, { layout: 'person', compact: true, label: 'Chofer de apoyo', rows: sortAvail(choferes, m, a.chofer ? [a.chofer] : []).map((p) => personRow(p, m.get(p.id))), sel: a.chofer, placeholder: 'Chofer…', none: 'Sin chofer' }); })()}</div>
@@ -855,9 +856,9 @@ function drawRuta() {
     if (t && t.choferModo === 'varios' && (t.choferes || []).length) chOpts = [...choferes.filter((p) => t.choferes.includes(p.id)), ...choferes.filter((p) => !t.choferes.includes(p.id))];
     return `<div class="truckrow">
       <div class="field"><span class="flabel">Camión ${r.camiones.length > 1 ? ci + 1 : ''}</span>${picker('rt:' + ci, { layout: 'truck', label: 'Camión', rows: tr.map((x) => truckRow(x, usedT)), sel: c.truck, placeholder: 'Elegir camión…', none: 'Sin camión' })}</div>
-      <div class="field"><span class="flabel">Chofer del día</span>${picker('rc:' + ci, { layout: 'person', label: 'Chofer del día', rows: sortAvail(chOpts, na, c.chofer ? [c.chofer] : []).map((p) => personRow(p, na.get(p.id))), sel: c.chofer, placeholder: 'Elegir chofer…', none: 'Sin chofer' })}${c.chofer && na.get(c.chofer) ? `<div class="hint warn">${esc(pname(c.chofer))}: ${esc(na.get(c.chofer).label)}</div>` : ''}</div>
+      <div class="field"><span class="flabel">Chofer del día</span>${picker('rc:' + ci, { layout: 'person', label: 'Chofer del día', rows: sortAvail(chOpts, na, c.chofer ? [c.chofer] : []).map((p) => personRow(p, na.get(p.id))), sel: c.chofer, placeholder: 'Elegir chofer…', none: 'Sin chofer' })}${c.chofer && na.get(c.chofer) ? `<div class="hint warn">${esc(pname(c.chofer))}: ${na.get(c.chofer).kind === 'abs' ? esc(na.get(c.chofer).label) : 'también ' + esc(na.get(c.chofer).label) + ' hoy (doble asignación)'}</div>` : ''}</div>
       <div class="field"><span class="flabel">Ayudantes</span>${(() => { const naA = new Map([...na, ...(c.chofer && !na.has(c.chofer) ? [[c.chofer, { kind: 'busy', label: 'es el chofer' }]] : [])]); return picker('ra:' + ci, { layout: 'person', multi: true, label: 'Ayudantes', rows: sortAvail(ayud, naA, c.ayudantes || []).map((p) => personRow(p, naA.get(p.id))), sel: c.ayudantes || [], placeholder: 'Elegir ayudantes…' }); })()}
-        <div class="hint">No disponibles (en gris): ya asignados hoy o con falta, permiso, vacaciones o IGSS.</div></div>
+        <div class="hint">En gris: con falta, permiso, vacaciones o IGSS (no se pueden). Los ya asignados hoy (otra ruta o apoyo Z18) sí se pueden elegir, por ejemplo un viaje a Z18 y luego su ruta.</div></div>
       ${r.camiones.length > 1 ? `<div class="row"><button class="btn sm danger" data-ract="truck-del" data-ci="${ci}">Quitar camión</button></div>` : ''}
     </div>`;
   }).join('');
@@ -879,9 +880,9 @@ const PK = {
 const pkCells = (cols) => cols.map((c, i) => `<span class="pk-c pk-c${i}">${c}</span>`).join('');
 function personCols(p, u) {
   return [`<b>${esc(p.nombre)}</b>${p.tarjeta ? `<small class="mono">#${esc(p.tarjeta)}</small>` : ''}`, `<span class="small">${esc(puestoOf(p))}</span>`,
-    u ? `<span class="small ${u.kind === 'abs' ? 't-falta' : 'muted'}">${esc(u.label)}</span>` : '<span class="small t-permiso">Disponible</span>'];
+    u ? (u.kind === 'abs' ? `<span class="small t-falta">${esc(u.label)}</span>` : `<span class="small t-ocup">Ya ${esc(u.label)} · se puede</span>`) : '<span class="small t-permiso">Disponible</span>'];
 }
-const personRow = (p, u, extra = {}) => Object.assign({ id: p.id, cols: personCols(p, u), name: p.nombre, s: norm([p.nombre, p.tarjeta, p.puesto, roleLabel(p)].join(' ')), dis: !!u }, extra);
+const personRow = (p, u, extra = {}) => Object.assign({ id: p.id, cols: personCols(p, u), name: p.nombre, s: norm([p.nombre, p.tarjeta, p.puesto, roleLabel(p)].join(' ')), dis: !!u && u.kind === 'abs', ocupado: !!u && u.kind !== 'abs' }, extra);
 const truckRow = (t, usedT) => ({ id: t.id, cols: truckColsArr(t, usedT), name: t.nombre, s: norm([t.nombre, t.matricula, t.choferModo === 'varios' ? 'varios' : pname(t.chofer), (t.choferes || []).map(pname).join(' '), t.nota].join(' ')) });
 const prodRow = (p) => ({ id: p.id, cols: [`<b>${esc(p.codigo)}</b>`, `<span class="small muted">${esc(p.desc || '')}</span>`], name: p.codigo, s: norm([p.codigo, p.desc].join(' ')) });
 /* key: identifica el selector; o: { layout, rows, sel (id o lista), multi, placeholder, none, compact, label } */
@@ -896,7 +897,7 @@ function picker(key, o) {
   else inner = `<span class="pk-sum muted">${esc(o.placeholder || 'Elegir…')}</span>`;
   const btn = `<button type="button" class="pk-btn ${L.cls} ${o.multi || o.compact || !cur ? 'sum' : ''} ${open ? 'open' : ''}" data-pk="${key}" aria-expanded="${open}" aria-label="${esc(o.label || 'Elegir')}">${inner}<span class="pk-caret" aria-hidden="true">${open ? '▴' : '▾'}</span></button>`;
   if (!open) return btn;
-  const rows = o.rows.map((r) => { const on = selIds.includes(r.id), dis = r.dis && !on; return `<button type="button" class="pk-row ${on ? 'on' : ''} ${r.dis ? 'dis' : ''}" data-pkset="${key}" data-id="${r.id}" data-s="${esc(r.s || '')}" ${dis ? 'disabled' : ''}>${o.multi ? `<span class="pk-chk">${on ? '✓' : ''}</span>` : ''}${pkCells(r.cols)}</button>`; }).join('');
+  const rows = o.rows.map((r) => { const on = selIds.includes(r.id), dis = r.dis && !on; return `<button type="button" class="pk-row ${on ? 'on' : ''} ${r.dis ? 'dis' : ''} ${r.ocupado ? 'ocup' : ''}" data-pkset="${key}" data-id="${r.id}" data-s="${esc(r.s || '')}" ${dis ? 'disabled' : ''}>${o.multi ? `<span class="pk-chk">${on ? '✓' : ''}</span>` : ''}${pkCells(r.cols)}</button>`; }).join('');
   return btn + `<div class="pk-panel ${L.cls} ${o.multi ? 'multi' : ''}" role="listbox" aria-label="${esc(o.label || '')}" aria-multiselectable="${!!o.multi}">
     <input class="inp" type="search" placeholder="Buscar…" data-pksearch aria-label="Buscar">
     <div class="pk-head">${o.multi ? '<span></span>' : ''}${L.head.map((h, i) => `<span class="pk-c pk-c${i}">${h}</span>`).join('')}</div>
@@ -954,7 +955,7 @@ function unavailable(idx, r, ci) {
     rr.camiones.forEach((c) => { [c.chofer, ...(c.ayudantes || [])].forEach((id) => id && !m.has(id) && m.set(id, { kind: 'busy', label: lbl })); });
   });
   r.camiones.forEach((c, k) => { if (k !== ci) [c.chofer, ...(c.ayudantes || [])].forEach((id) => id && !m.has(id) && m.set(id, { kind: 'busy', label: 'en camión ' + (k + 1) })); });
-  (getDay(ui.date).z18.apoyo || []).forEach((a) => a.chofer && !m.has(a.chofer) && m.set(a.chofer, { kind: 'busy', label: 'apoyo Z18' }));
+  (getDay(ui.date).z18.apoyo || []).forEach((a) => a.chofer && !m.has(a.chofer) && m.set(a.chofer, { kind: 'busy', label: 'en apoyo Z18' }));
   absencesOn(ui.date).filter(blocks).forEach((a) => m.set(a.personId, { kind: 'abs', label: TIPOS[a.tipo].label }));
   return m;
 }

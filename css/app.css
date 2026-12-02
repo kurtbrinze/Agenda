@@ -152,6 +152,7 @@ textarea.inp{height:auto;min-height:70px;padding:8px 10px;resize:vertical;line-h
 .pk-row:disabled{cursor:not-allowed}
 .pk-row.dis .pk-c0 b{text-decoration:line-through;color:var(--rz-tx3,#6B7280)}
 .pk-row:disabled .pk-c1{color:var(--rz-tx3,#6B7280)}
+.t-ocup{color:var(--rz-warn,#B7791F)}
 .pk-chk{width:20px;height:20px;border:1.5px solid var(--btnline);border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;background:var(--card)}
 .pk-row.on .pk-chk{background:var(--navy);border-color:var(--navy)}
 .pk-c{min-width:0;overflow:hidden;text-overflow:ellipsis}
