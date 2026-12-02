@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.24';
+const VERSION = 'V.2026.25';
 const CHANGELOG = [
+  ['V.2026.25', '2026-12-02', 'Enviar por WhatsApp: solo el menú Compartir del sistema; ya no abre WhatsApp en el navegador.'],
   ['V.2026.24', '2026-12-02', 'Enviar por WhatsApp en la laptop abre el menú Compartir del sistema (la app de WhatsApp), igual que Entregas a CEDI y Resumen Rutas; ya no WhatsApp Web.'],
   ['V.2026.23', '2026-12-01', 'Ausencias: antes de la línea de tiempo, la lista de quién está fuera el día elegido (permisos, vacaciones, IGSS y otros) con choferes y ayudantes; se cambia el día con la fecha o tocando el día.'],
   ['V.2026.22', '2026-11-30', 'Ayudante fijo por chofer (Parámetros › Colaboradores): al elegir al chofer en una ruta se pone su ayudante; en el día se puede cambiar.'],
@@ -1236,19 +1237,18 @@ async function waAction(act) {
     try { await navigator.clipboard.writeText(text); toast('Mensaje copiado'); } catch (e) { $('#wa-text').select(); toast('Selecciona y copia el texto'); }
     return;
   }
-  /* Igual que Entregas a CEDI y Resumen Rutas: el menú Compartir del sistema, que en la laptop abre
-     la app de WhatsApp. Si el equipo no lo tiene, se abre la app de WhatsApp directo con el texto. */
+  /* Igual que Control de Producción: el menú Compartir del sistema (WhatsApp u otra app). Sin WhatsApp
+     Web: si el equipo no tiene el menú, el mensaje queda copiado para pegarlo. */
   let ok = false;
   if (navigator.share && (!navigator.canShare || navigator.canShare({ text }))) {
     try { await navigator.share({ text }); ok = true; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
   if (!ok) {
-    try { await navigator.clipboard.writeText(text); } catch (e) { /* sin permiso de portapapeles */ }
-    location.href = 'whatsapp://send?text=' + encodeURIComponent(text);
+    try { await navigator.clipboard.writeText(text); } catch (e) { toast('No se pudo compartir ni copiar: selecciona el texto y cópialo'); return; }
   }
   const a = get('absences', id);
   if (a) { const c = clone(a); c.comunicado = Date.now(); put('absences', c); }
-  closeModal(); render(); toast(ok ? 'Mensaje compartido' : 'Abriendo la app de WhatsApp · el mensaje también quedó copiado');
+  closeModal(); render(); toast(ok ? 'Mensaje compartido' : 'Este equipo no abrió el menú Compartir: el mensaje quedó copiado, pégalo en WhatsApp con Ctrl+V');
 }
 
 /* Editor de motivos de ausencia */
