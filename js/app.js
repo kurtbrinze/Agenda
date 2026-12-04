@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.27';
+const VERSION = 'V.2026.28';
 const CHANGELOG = [
+  ['V.2026.28', '2026-12-04', 'Hoy: las rutas y los empaques se suben y bajan con ▲ ▼.'],
   ['V.2026.27', '2026-12-02', 'Tablas: las columnas se mueven arrastrando el encabezado y las filas se ordenan tocándolo (regla de todas las apps del Centro).'],
   ['V.2026.26', '2026-12-02', 'Un chofer o ayudante ya asignado ese día (otra ruta o apoyo Z18) se puede volver a elegir, por ejemplo un viaje a Z18 y luego su ruta; queda avisado como doble asignación. Las ausencias siguen bloqueando.'],
   ['V.2026.25', '2026-12-02', 'Enviar por WhatsApp: solo el menú Compartir del sistema; ya no abre WhatsApp en el navegador.'],
@@ -452,6 +453,11 @@ function go(view, opts = {}) {
   window.scrollTo(0, 0);
 }
 
+/* Subir / bajar una ruta o un empaque del día. */
+function movBtns(tipo, i, n) {
+  return `<div class="mov"><button class="icon-btn mv" data-act="mov" data-t="${tipo}" data-i="${i}" data-p="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir" title="Subir">▲</button>
+    <button class="icon-btn mv" data-act="mov" data-t="${tipo}" data-i="${i}" data-p="1" ${i === n - 1 ? 'disabled' : ''} aria-label="Bajar" title="Bajar">▼</button></div>`;
+}
 /* ---------------- Vista: Día ---------------- */
 function viewDay() {
   const iso = ui.date, day = getDay(iso), hol = holidayOf(iso);
@@ -493,15 +499,17 @@ function viewDay() {
       const ay = (c.ayudantes || []).map(pn).join(', ');
       return `<div>${c.truck ? `<span class="muted">${esc(tname(c.truck))}:</span> ` : ''}${c.chofer ? pn(c.chofer) : '<span class="muted">sin chofer</span>'}${ay ? ' · <span class="muted">' + ay + '</span>' : ''}</div>`;
     }).join('');
-    return `<button class="card ruta ${bad ? 'conflict' : ''}" data-act="ruta-edit" data-i="${i}">
+    return `<div class="ruta-wrap"><button class="card ruta ${bad ? 'conflict' : ''}" data-act="ruta-edit" data-i="${i}">
       <div class="top"><b>${esc(r.clientes.map(cname).join(' + ') || 'Ruta sin cliente')}</b>${tags.map((t) => `<span class="tag">${t}</span>`).join('')}</div>
-      ${lines}${need && need > r.camiones.length ? `<div class="hint warn">Por capacidad se necesitan ${need} camiones</div>` : ''}</button>`;
+      ${lines}${need && need > r.camiones.length ? `<div class="hint warn">Por capacidad se necesitan ${need} camiones</div>` : ''}</button>
+      ${movBtns('ruta', i, day.rutas.length)}</div>`;
   }).join('');
 
   const prods = products();
   const emp = day.empaques.map((e, i) => `<div class="emp-row ${openPick === 'de:' + i ? 'pk-open' : ''}">
       <div class="pk-cell">${picker('de:' + i, { layout: 'prod', compact: true, label: 'Producto', rows: prods.map(prodRow), sel: e.prod, placeholder: 'Producto…' })}</div>
       <input class="inp" value="${esc(e.cant)}" placeholder="Cantidad" data-change="emp-cant" data-i="${i}" aria-label="Cantidad" inputmode="text">
+      ${movBtns('emp', i, day.empaques.length)}
       <button class="icon-btn" data-act="emp-del" data-i="${i}" aria-label="Quitar">${ic('x')}</button></div>`).join('');
 
   const z18t = trucks().filter((t) => truckOn(t) && (t.uso || []).includes('z18')).sort((a, b) => z18Rank(a) - z18Rank(b));
@@ -1446,6 +1454,11 @@ document.addEventListener('click', async (ev) => {
     case 'ruta-new': rutaModal(null); break;
     case 'ruta-edit': rutaModal(i); break;
     case 'emp-add': { const d = day(); const used = new Set(d.empaques.map((e) => e.prod)); const p = products().find((x) => !used.has(x.id)) || products()[0]; if (!p) return toast('Agrega productos en Parámetros'); d.empaques.push({ id: uid(), prod: p.id, cant: '' }); saveDay(d); render(); const ins = document.querySelectorAll('[data-change="emp-cant"]'); ins.length && ins[ins.length - 1].focus(); break; }
+    case 'mov': {
+      const d = day(), arr = el.dataset.t === 'ruta' ? d.rutas : d.empaques, j = i + Number(el.dataset.p);
+      if (j < 0 || j >= arr.length) break;
+      [arr[i], arr[j]] = [arr[j], arr[i]]; saveDay(d); render(); break;
+    }
     case 'emp-del': { const d = day(); d.empaques.splice(i, 1); saveDay(d); render(); break; }
     case 'apo-add': { const d = day(); d.z18.apoyo = d.z18.apoyo || []; d.z18.apoyo.push({ id: uid(), truck: '', chofer: '', viajes: '' }); saveDay(d); render(); break; }
     case 'apo-del': { const d = day(); d.z18.apoyo.splice(i, 1); saveDay(d); render(); break; }
