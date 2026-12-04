@@ -98,7 +98,10 @@ h1,h2,h3{letter-spacing:-.01em;margin:0}
 .tag.navy{background:var(--navy);color:var(--cream);font-weight:700;font-size:11px}
 .strike{color:var(--red);text-decoration:line-through}
 
-.emp-row{display:grid;grid-template-columns:minmax(0,1fr) 110px 34px;gap:6px;align-items:center}
+.emp-row{display:grid;grid-template-columns:minmax(0,1fr) 110px auto 34px;gap:6px;align-items:center}
+.ruta-wrap{display:flex;gap:6px;align-items:stretch}.ruta-wrap>.card.ruta{flex:1;min-width:0}
+.mov{display:flex;gap:2px;align-items:center}.ruta-wrap .mov{flex-direction:column;justify-content:center}
+.icon-btn.mv{width:28px;height:28px;font-size:11px}.icon-btn.mv:disabled{opacity:.25;cursor:default}
 .inp,.sel{height:38px;border-radius:8px;border:1px solid var(--btnline);background:var(--card);padding:0 10px;font-size:14px;width:100%;min-width:0}
 textarea.inp{height:auto;min-height:70px;padding:8px 10px;resize:vertical;line-height:1.4}
 .inp:focus,.sel:focus,textarea:focus{outline:2px solid var(--rz-foco,#9CA3AF);outline-offset:0}
@@ -288,7 +291,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
   .grid2{grid-template-columns:1fr}
   .modal-bg{align-items:flex-end;padding:0}
   .modal{border-radius:16px 16px 0 0;max-height:92vh;padding-bottom:max(20px,env(safe-area-inset-bottom))}
-  .emp-row{grid-template-columns:minmax(0,1fr) 90px 34px}
+  .emp-row{grid-template-columns:minmax(0,1fr) 90px auto 34px}
   .z18grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .apo-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 56px 34px}
 }
