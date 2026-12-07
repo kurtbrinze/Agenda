@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.30';
+const VERSION = 'V.2026.31';
 const CHANGELOG = [
+  ['V.2026.31', '2026-12-07', 'Centro de Control: la tarjeta de la Agenda tiene flechas para ver otros días (una semana atrás y tres adelante).'],
   ['V.2026.30', '2026-12-07', 'Motivos de ausencia: al escribir el nombre y tocar Guardar ya no se pierde el clic.'],
   ['V.2026.29', '2026-12-07', 'Camiones: columnas ID y Candado; botones para exportar e importar la lista en Excel.'],
   ['V.2026.28', '2026-12-04', 'Hoy: las rutas y los empaques se suben y bajan con ▲ ▼.'],
@@ -415,7 +416,9 @@ function resumenCentro(forzar) {
     let prox = addDays(hoy, 1);
     for (let i = 0; i < 14 && !dayHasContent(get('days', prox)); i++) prox = addDays(prox, 1);
     if (!dayHasContent(get('days', prox))) prox = addDays(hoy, 1);
-    const datos = { dias: [resumenDia(hoy), resumenDia(prox)] };
+    /* serie: una semana atrás y tres adelante, para las flechas de la tarjeta del centro. */
+    const serie = []; for (let k = -7; k <= 21; k++) serie.push(resumenDia(addDays(hoy, k)));
+    const datos = { dias: [resumenDia(hoy), resumenDia(prox)], serie };
     const firma = JSON.stringify(datos);
     if (!forzar && firma === resumenPrevio) return;
     resumenPrevio = firma;
