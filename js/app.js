@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.28';
+const VERSION = 'V.2026.29';
 const CHANGELOG = [
+  ['V.2026.29', '2026-12-07', 'Camiones: columnas ID y Candado; botones para exportar e importar la lista en Excel.'],
   ['V.2026.28', '2026-12-04', 'Hoy: las rutas y los empaques se suben y bajan con ▲ ▼.'],
   ['V.2026.27', '2026-12-02', 'Tablas: las columnas se mueven arrastrando el encabezado y las filas se ordenan tocándolo (regla de todas las apps del Centro).'],
   ['V.2026.26', '2026-12-02', 'Un chofer o ayudante ya asignado ese día (otra ruta o apoyo Z18) se puede volver a elegir, por ejemplo un viaje a Z18 y luego su ruta; queda avisado como doble asignación. Las ausencias siguen bloqueando.'],
@@ -722,15 +723,16 @@ function viewParams() {
     const tf = ui.truckFilter;
     const all_ = trucks().sort(byCapacity);
     const list = all_.filter((x) => tf === 'todos' || (tf === 'on' ? truckOn(x) : tf === 'off' ? !truckOn(x) : tf === 'z18' ? (x.uso || []).includes('z18') : x.choferModo === 'varios'));
-    body = `<div class="sec-h"><h2>Camiones <span class="small muted">· ${all_.filter(truckOn).length} en agenda de ${all_.length}</span></h2><button class="btn sm dark" data-act="truck-new">+ Camión</button></div>
-    <div class="row"><input class="inp" style="max-width:340px" type="search" placeholder="Buscar matrícula, nombre o chofer…" value="${esc(ui.truckQ)}" data-filter="trucks" aria-label="Buscar camión">
+    body = `<div class="sec-h"><h2>Camiones <span class="small muted">· ${all_.filter(truckOn).length} en agenda de ${all_.length}</span></h2><div class="row"><button class="btn sm" data-act="truck-export" title="Descargar la lista de camiones en Excel">Exportar Excel</button><button class="btn sm" data-act="truck-import" title="Subir un Excel con la lista de camiones (mismas columnas que la exportación)">Importar Excel</button><button class="btn sm dark" data-act="truck-new">+ Camión</button></div></div>
+    <div class="row"><input class="inp" style="max-width:340px" type="search" placeholder="Buscar matrícula, ID, nombre o chofer…" value="${esc(ui.truckQ)}" data-filter="trucks" aria-label="Buscar camión">
       ${[['todos', 'Todos'], ['on', 'En agenda'], ['off', 'Fuera de agenda'], ['z18', 'Z18'], ['varios', 'Chofer varios']].map(([k, l]) => `<button class="tab ${tf === k ? 'on' : ''}" data-act="tf" data-k="${k}">${l}</button>`).join('')}</div>
-    <div class="tbl-wrap"><table class="tbl" id="trucks-tbl"><tr><th style="width:70px">En agenda</th><th>Número / nombre</th><th>Matrícula</th><th style="text-align:right">Capacidad máx. (parrillas)</th><th>Chofer asignado</th><th>Uso</th></tr>
-    ${list.map((x) => { const chofer = x.choferModo === 'varios' ? 'varios ' + (x.choferes || []).map(pname).join(' ') : (x.chofer ? pname(x.chofer) : ''); return `<tr class="click ${truckOn(x) ? '' : 'off'}" data-act="truck-edit" data-id="${x.id}" data-s="${esc(norm([x.nombre, x.matricula, chofer, x.nota].join(' ')))}">
+    <div class="tbl-wrap"><table class="tbl" id="trucks-tbl"><tr><th style="width:70px">En agenda</th><th>Número / nombre</th><th>ID</th><th>Matrícula</th><th style="text-align:right">Capacidad máx. (parrillas)</th><th>Chofer asignado</th><th>Uso</th><th style="width:70px;text-align:center">Candado</th></tr>
+    ${list.map((x) => { const chofer = x.choferModo === 'varios' ? 'varios ' + (x.choferes || []).map(pname).join(' ') : (x.chofer ? pname(x.chofer) : ''); return `<tr class="click ${truckOn(x) ? '' : 'off'}" data-act="truck-edit" data-id="${x.id}" data-s="${esc(norm([x.nombre, x.ident, x.matricula, chofer, x.nota].join(' ')))}">
       <td><label class="chk" title="Mostrar en la agenda"><input type="checkbox" data-act="truck-toggle" data-id="${x.id}" ${truckOn(x) ? 'checked' : ''} aria-label="${esc(x.nombre)} en agenda"></label></td>
-      <td><b>${esc(x.nombre)}</b>${x.nota ? `<div class="small muted">${esc(x.nota)}</div>` : ''}</td><td class="mono">${esc(x.matricula || '—')}</td><td style="text-align:right"><b>${esc(x.capacidad || '—')}</b></td>
+      <td><b>${esc(x.nombre)}</b>${x.nota ? `<div class="small muted">${esc(x.nota)}</div>` : ''}</td><td class="mono">${esc(x.ident || '—')}</td><td class="mono">${esc(x.matricula || '—')}</td><td style="text-align:right"><b>${esc(x.capacidad || '—')}</b></td>
       <td>${x.choferModo === 'varios' ? `<span class="tag navy">VARIOS</span> <span class="muted">${esc((x.choferes || []).map(pname).join(', '))}</span>` : esc(x.chofer ? pname(x.chofer) : '—')}</td>
-      <td class="muted">${esc((x.uso || []).map((u) => ({ rutas: 'Rutas', z18: 'Z18', apoyo: 'Apoyo' }[u])).join(' · '))}</td></tr>`; }).join('')}</table>
+      <td class="muted">${esc((x.uso || []).map((u) => ({ rutas: 'Rutas', z18: 'Z18', apoyo: 'Apoyo' }[u])).join(' · '))}</td>
+      <td style="text-align:center"><label class="chk" title="Tiene candado"><input type="checkbox" data-act="truck-lock" data-id="${x.id}" ${x.candado ? 'checked' : ''} aria-label="${esc(x.nombre)} tiene candado"></label></td></tr>`; }).join('')}</table>
     <div class="empty hidden" data-noresult="trucks">Sin coincidencias.</div></div>`;
   } else if (t === 'personal') {
     const f = ui.peopleFilter;
@@ -1300,6 +1302,75 @@ function tipoAction(act, el) {
   drawTipo();
 }
 
+/* Camiones ⇄ Excel: misma lista de columnas para exportar e importar. */
+const XLSX_URL = 'https://centrocontrolpana.vercel.app/documentos/xlsx.full.min.js';
+function cargarXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = XLSX_URL; s.onload = () => ok(window.XLSX); s.onerror = () => mal(new Error('No se pudo cargar el lector de Excel (¿sin internet?)')); document.head.appendChild(s); });
+}
+const T_COLS = ['Número / nombre', 'ID', 'Matrícula', 'Capacidad máx. (parrillas)', 'Chofer asignado', 'Choferes posibles', 'Uso', 'En agenda', 'Candado', 'Nota'];
+const USOS = { rutas: 'Rutas', z18: 'Z18', apoyo: 'Apoyo' };
+async function exportarCamiones() {
+  try {
+    const X = await cargarXLSX();
+    const filas = trucks().sort(byCapacity).map((x) => [x.nombre, x.ident || '', x.matricula || '', x.capacidad === '' || x.capacidad == null ? '' : (isNaN(+x.capacidad) ? x.capacidad : +x.capacidad),
+      x.choferModo === 'varios' ? 'VARIOS' : (x.chofer ? pname(x.chofer) : ''), x.choferModo === 'varios' ? (x.choferes || []).map(pname).join(', ') : '',
+      (x.uso || []).map((u) => USOS[u] || u).join(', '), truckOn(x) ? 'Sí' : 'No', x.candado ? 'Sí' : 'No', x.nota || '']);
+    const ws = X.utils.aoa_to_sheet([T_COLS, ...filas]);
+    ws['!cols'] = [14, 12, 12, 12, 26, 34, 16, 10, 10, 28].map((w) => ({ wch: w }));
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Camiones');
+    X.writeFile(wb, `Camiones ${todayISO()}.xlsx`);
+    toast(filas.length + ' camiones exportados');
+  } catch (e) { toast(e.message || 'No se pudo exportar'); }
+}
+function importarCamiones() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.xls,.csv';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    try {
+      const X = await cargarXLSX();
+      const wb = X.read(await f.arrayBuffer(), { type: 'array' });
+      const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false });
+      const hi = rows.findIndex((r) => r.some((c) => norm(c).startsWith('numero')) && r.some((c) => norm(c) === 'matricula'));
+      if (hi < 0) return toast('No encontré las columnas «Número / nombre» y «Matrícula». Usa el Excel exportado.');
+      const H = rows[hi].map(norm), col = (pre) => H.findIndex((h) => h.startsWith(pre));
+      const c = { n: col('numero'), id: H.indexOf('id'), m: col('matricula'), cap: col('capacidad'), ch: col('chofer asignado'), chs: col('choferes'), uso: col('uso'), ag: col('en agenda'), cand: col('candado'), nota: col('nota') };
+      const choferes = activePeople().filter(isChofer), porNombre = (n) => { const k = norm(n); return k ? (choferes.find((p) => norm(p.nombre) === k) || people().find((p) => norm(p.nombre) === k)) : null; };
+      const si = (v) => /^(si|sí|x|1|true|verdadero)$/i.test(String(v).trim());
+      const existentes = trucks(), cambios = [], faltan = new Set(); let nuevos = 0;
+      rows.slice(hi + 1).forEach((r) => {
+        const nombre = String(r[c.n] || '').trim(); if (!nombre) return;
+        const mat = c.m >= 0 ? String(r[c.m] || '').toUpperCase().trim() : '';
+        let t = existentes.find((x) => norm(x.nombre) === norm(nombre)) || (mat && existentes.find((x) => (x.matricula || '').toUpperCase() === mat));
+        const esNuevo = !t; t = t ? clone(t) : { id: uid(), nombre, matricula: '', capacidad: '', choferModo: 'fijo', chofer: '', choferes: [], uso: ['rutas'] };
+        if (esNuevo) nuevos++;
+        t.nombre = nombre; if (c.m >= 0) t.matricula = mat;
+        if (c.id >= 0) t.ident = String(r[c.id] || '').trim();
+        if (c.cap >= 0) t.capacidad = String(r[c.cap] || '').trim();
+        if (c.ag >= 0 && String(r[c.ag]).trim()) t.activo = si(r[c.ag]);
+        if (c.cand >= 0) t.candado = si(r[c.cand]);
+        if (c.nota >= 0) t.nota = String(r[c.nota] || '').trim();
+        if (c.uso >= 0 && String(r[c.uso]).trim()) t.uso = String(r[c.uso]).split(/[,·;/]+/).map((u) => Object.keys(USOS).find((k) => norm(USOS[k]) === norm(u))).filter(Boolean);
+        if (c.ch >= 0) {
+          const v = String(r[c.ch] || '').trim();
+          if (norm(v) === 'varios') {
+            t.choferModo = 'varios';
+            if (c.chs >= 0) t.choferes = String(r[c.chs] || '').split(',').map((n) => { const p = porNombre(n); if (!p && n.trim()) faltan.add(n.trim()); return p && p.id; }).filter(Boolean);
+          } else if (v) { const p = porNombre(v); if (p) { t.choferModo = 'fijo'; t.chofer = p.id; } else faltan.add(v); }
+          else { t.choferModo = 'fijo'; t.chofer = ''; }
+        }
+        cambios.push(t);
+      });
+      if (!cambios.length) return toast('El archivo no trae camiones');
+      const ok = await confirmBox(`Importar ${cambios.length} camiones: ${cambios.length - nuevos} se actualizan y ${nuevos} ${nuevos === 1 ? "es nuevo" : "son nuevos"}. Se buscan por número/nombre o matrícula; los que no estén en el archivo no se tocan.${faltan.size ? `<br><br>Choferes que no encontré en Colaboradores (se deja el chofer que ya tenía): ${esc([...faltan].join(', '))}` : ''}`, 'Importar');
+      if (!ok) return;
+      cambios.forEach((t, i) => put('trucks', t, i === cambios.length - 1));
+      toast(cambios.length + ' camiones importados'); render();
+    } catch (e) { toast(e.message || 'No se pudo leer el archivo'); }
+  };
+  inp.click();
+}
+
 /* Editores de parámetros */
 function truckModal(id) {
   const t = id ? clone(get('trucks', id)) : { id: uid(), nombre: '', matricula: '', capacidad: '', choferModo: 'fijo', chofer: '', choferes: [], uso: ['rutas'] };
@@ -1311,6 +1382,8 @@ function drawTruck() {
   modal(`<h2>${isNew ? 'Nuevo camión' : 'Editar camión: ' + esc(t.nombre)}</h2>
     <div class="grid2"><div class="field"><label for="t-n">Número o nombre</label><input id="t-n" class="inp" value="${esc(t.nombre)}" data-tchange="nombre"></div>
     <div class="field"><label for="t-m">Matrícula</label><input id="t-m" class="inp" value="${esc(t.matricula)}" data-tchange="matricula" style="text-transform:uppercase"></div></div>
+    <div class="grid2"><div class="field"><label for="t-i">ID (número identificador de la unidad)</label><input id="t-i" class="inp" value="${esc(t.ident || '')}" data-tchange="ident"></div>
+    <div class="field"><span class="flabel">Candado</span><div class="seg"><button type="button" class="btn ${t.candado ? 'navy' : ''}" data-tact="cand" data-k="1">Tiene candado</button><button type="button" class="btn ${!t.candado ? 'navy' : ''}" data-tact="cand" data-k="">Sin candado</button></div></div></div>
     <div class="field"><label for="t-o">Nota</label><input id="t-o" class="inp" value="${esc(t.nota || '')}" data-tchange="nota"></div>
     <div class="field"><label for="t-c">Capacidad máxima (parrillas)</label><input id="t-c" class="inp" inputmode="numeric" style="max-width:160px" value="${esc(t.capacidad)}" data-tchange="capacidad"></div>
     <div class="field"><span class="flabel">En agenda</span><div class="seg"><button type="button" class="btn ${t.activo !== false ? 'navy' : ''}" data-tact="act" data-k="1">Visible al asignar</button><button type="button" class="btn ${t.activo === false ? 'navy' : ''}" data-tact="act" data-k="">Oculto</button></div></div>
@@ -1325,9 +1398,10 @@ function truckAction(act, el) {
   if (act === 'uso') { const k = el.dataset.k; t.uso = (t.uso || []).includes(k) ? t.uso.filter((x) => x !== k) : [...(t.uso || []), k]; }
   else if (act === 'modo') t.choferModo = el.dataset.k;
   else if (act === 'act') t.activo = !!el.dataset.k;
+  else if (act === 'cand') t.candado = !!el.dataset.k;
   else if (act === 'ch') { const id = el.dataset.id; t.choferes = (t.choferes || []).includes(id) ? t.choferes.filter((x) => x !== id) : [...(t.choferes || []), id]; }
   else if (act === 'del') { const id = t.id; return confirmBox('¿Borrar este camión? Los días ya registrados lo mostrarán como “—”.', 'Borrar', true).then((ok) => { if (ok) del('trucks', id); render(); }); }
-  else if (act === 'save') { if (!t.nombre.trim()) return toast('Escribe el número o nombre'); t.nombre = t.nombre.trim(); t.matricula = (t.matricula || '').toUpperCase().trim(); put('trucks', t); closeModal(); render(); return; }
+  else if (act === 'save') { if (!t.nombre.trim()) return toast('Escribe el número o nombre'); t.nombre = t.nombre.trim(); t.matricula = (t.matricula || '').toUpperCase().trim(); t.ident = String(t.ident || '').trim(); put('trucks', t); closeModal(); render(); return; }
   drawTruck();
 }
 function simpleModal(kind, id) {
@@ -1484,6 +1558,9 @@ document.addEventListener('click', async (ev) => {
     case 'ptab': ui.paramTab = el.dataset.k; render(); break;
     case 'pf': ui.peopleFilter = el.dataset.k; render(); break;
     case 'tf': ui.truckFilter = el.dataset.k; render(); break;
+    case 'truck-lock': { ev.stopPropagation(); const t = get('trucks', el.dataset.id); if (t) { const c = clone(t); c.candado = el.checked; put('trucks', c); toast(c.nombre + (c.candado ? ' con candado' : ' sin candado')); } break; }
+    case 'truck-export': exportarCamiones(); break;
+    case 'truck-import': importarCamiones(); break;
     case 'truck-toggle': { ev.stopPropagation(); const t = get('trucks', el.dataset.id); if (t) { const c = clone(t); c.activo = el.checked; put('trucks', c); toast(c.nombre + (c.activo ? ' visible en la agenda' : ' oculto en la agenda')); render(); } break; }
     case 'truck-new': truckModal(null); break;
     case 'truck-edit': if (ev.target.closest('.chk')) break; truckModal(el.dataset.id); break;
