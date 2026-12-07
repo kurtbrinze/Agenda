@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.29';
+const VERSION = 'V.2026.30';
 const CHANGELOG = [
+  ['V.2026.30', '2026-12-07', 'Motivos de ausencia: al escribir el nombre y tocar Guardar ya no se pierde el clic.'],
   ['V.2026.29', '2026-12-07', 'Camiones: columnas ID y Candado; botones para exportar e importar la lista en Excel.'],
   ['V.2026.28', '2026-12-04', 'Hoy: las rutas y los empaques se suben y bajan con ▲ ▼.'],
   ['V.2026.27', '2026-12-02', 'Tablas: las columnas se mueven arrastrando el encabezado y las filas se ordenan tocándolo (regla de todas las apps del Centro).'],
@@ -1587,7 +1588,12 @@ document.addEventListener('change', (ev) => {
   if (el.dataset.rchange) return rutaChange(el.dataset.rchange, el);
   if (el.dataset.achange) { modalCtx.a[el.dataset.achange] = el.value; if (el.dataset.achange === 'desde' && modalCtx.a.hasta < el.value) modalCtx.a.hasta = addDays(el.value, TIPOS[modalCtx.a.tipo].dias - 1); if (el.dataset.achange !== 'motivo') drawAbs(); return; }
   if (el.dataset.tchange) { modalCtx.t[el.dataset.tchange] = el.value; return; }
-  if (el.dataset.ychange) { modalCtx.t[el.dataset.ychange] = el.value; if (el.dataset.ychange !== 'dias') drawTipo(); return; }
+  if (el.dataset.ychange) {
+    const k = el.dataset.ychange; modalCtx.t[k] = el.value;
+    /* El nombre sólo actualiza la vista previa: redibujar al perder el foco se comía el clic en «Guardar». */
+    if (k === 'nombre') { document.querySelectorAll('.modal .pill.t-x, .modal .bar-prev').forEach((x) => (x.textContent = el.value || 'Vista previa')); return; }
+    if (k !== 'dias') drawTipo(); return;
+  }
   if (el.dataset.mchange) { modalCtx.m[el.dataset.mchange] = el.value; if (el.dataset.mchange === 'url' && el.value) { const pl = detectPlatform(el.value); if (pl && pl !== modalCtx.m.plataforma) { modalCtx.m.plataforma = pl; drawMtg(); } } return; }
   if (el.dataset.schange) { modalCtx.r[el.dataset.schange] = el.value; return; }
   const c = el.dataset.change; if (!c) return;
