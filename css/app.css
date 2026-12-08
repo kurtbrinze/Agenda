@@ -358,3 +358,11 @@ a{color:var(--rz-link,#D1D5DB)}
 }
 
 .tl .dh.sel{outline:2px solid var(--rz-tx,#F3F4F6);outline-offset:-2px}
+/* Por programar (Temporadas y Pedidos) */
+.pend-box{border:1px dashed var(--warnline);background:var(--warnbg);border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.pend-h{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--warnink);margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.pend-n{background:var(--warnink);color:var(--warnbg);border-radius:999px;padding:0 7px;font-size:11px}
+.pend{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(0,0,0,.06);font-size:13px}
+.pend:first-of-type{border-top:0}
+.pend-t{flex:1;min-width:0}.pend-t .muted{font-size:12px}
+.pend.ok{opacity:.6}.pend-ok{color:#16a34a;font-weight:700;font-size:12px;white-space:nowrap}

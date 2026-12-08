@@ -4,7 +4,7 @@
 import { put, list, del } from '@vercel/blob';
 import { createHash } from 'node:crypto';
 
-const COLS = ['people', 'trucks', 'clients', 'products', 'holidays', 'absences', 'days', 'templates', 'meetings', 'abstypes'];
+const COLS = ['people', 'trucks', 'clients', 'products', 'holidays', 'absences', 'days', 'templates', 'meetings', 'abstypes', 'pend'];
 
 function mergeCols(a, b) {
   const out = {};
