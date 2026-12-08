@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.32';
+const VERSION = 'V.2026.33';
 const CHANGELOG = [
+  ['V.2026.33', '2026-12-08', 'Por programar también en el celular: la Agenda del Centro deja la lista en la nube de la Agenda.'],
   ['V.2026.32', '2026-12-08', 'Por programar: las rutas de Temporadas (día de carga) y los pedidos con el cheque Agenda (día de despacho) aparecen en el día para programarlas. La Agenda pasa a abrirse desde el Centro (/apps/agenda) y trae sola la clave y los datos de antes.'],
   ['V.2026.31', '2026-12-07', 'Centro de Control: la tarjeta de la Agenda tiene flechas para ver otros días (una semana atrás y tres adelante).'],
   ['V.2026.30', '2026-12-07', 'Motivos de ausencia: al escribir el nombre y tocar Guardar ya no se pierde el clic.'],
@@ -400,7 +401,29 @@ function leerLS(k) { // se parsea sólo si cambió (el resumen del centro lo pid
   lsCache[k] = { raw, v }; return v;
 }
 const fmtN = (n) => Number(n || 0).toLocaleString('es-GT');
+/* En el celular (o en la Agenda abierta aparte) no están los datos de Temporadas ni de Pedidos. Por eso la
+   Agenda que sí los ve (la del Centro) deja la lista de pendientes en su propia nube ('pend' › feed) y las
+   demás la leen de ahí. */
+const hayFuentes = () => !!(localStorage.getItem('rz.temporadas') && localStorage.getItem('pedpana.col'));
 function pendientesDe(f) {
+  if (!hayFuentes()) { const fd = get('pend', 'feed'); return (fd && fd.items && fd.items[f]) || []; }
+  return pendientesLocal(f);
+}
+let feedPrevio = '';
+function publicarFeed() {
+  try {
+    if (!hayFuentes()) return;
+    const items = {}, hoy = todayISO();
+    for (let i = -3; i <= 35; i++) { const f = addDays(hoy, i), l = pendientesLocal(f); if (l.length) items[f] = l; }
+    const j = JSON.stringify(items);
+    if (j === feedPrevio) return;
+    const cur = get('pend', 'feed');
+    feedPrevio = j;
+    if (cur && JSON.stringify(cur.items || {}) === j) return;
+    put('pend', { id: 'feed', items, at: Date.now() });
+  } catch (_) {}
+}
+function pendientesLocal(f) {
   const out = [];
   const T = leerLS('rz.temporadas');
   ((T && T.temporadas) || []).forEach((t) => {
@@ -442,8 +465,8 @@ function pendHtml(day) {
         : `<button class="btn sm" data-act="pend-prog" data-k="${esc(p.key)}">Programar</button><button class="btn sm ghost" data-act="pend-ok" data-k="${esc(p.key)}">Ya está</button>`}</div>`;
   }).join('')}</div>`;
 }
-window.addEventListener('storage', (e) => { if (e.key === 'rz.temporadas' || e.key === 'pedpana.col') { try { if (!modalCtx) render(); resumenCentro(); } catch (_) {} } });
-window.addEventListener('rz-temp-cambio', () => { try { if (!modalCtx) render(); } catch (_) {} });
+window.addEventListener('storage', (e) => { if (e.key === 'rz.temporadas' || e.key === 'pedpana.col') { try { publicarFeed(); if (!modalCtx) render(); resumenCentro(); } catch (_) {} } });
+window.addEventListener('rz-temp-cambio', () => { try { publicarFeed(); if (!modalCtx) render(); } catch (_) {} });
 
 function resumenDia(iso) {
   const d = get('days', iso), hol = holidayOf(iso);
@@ -1865,6 +1888,8 @@ function start() {
   render();
   if (localStorage.getItem(LS_KEY)) syncNow();
   pedirMigracion();
+  setTimeout(publicarFeed, 2500);
+  setInterval(publicarFeed, 10 * 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
 }
