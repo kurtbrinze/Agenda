@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.35';
+const VERSION = 'V.2026.36';
 const CHANGELOG = [
+  ['V.2026.36', '2026-12-08', 'Ausencias: botón para compartir la gráfica (línea de tiempo de 6 semanas) como imagen por WhatsApp; si el equipo no puede compartir, se descarga.'],
   ['V.2026.35', '2026-12-08', 'Consultas › Reporte de ausencias: configurable (filas y columnas por colaborador, motivo, mes, rol o área; en días o veces; filtros de motivos, rol, área y colaborador; días hábiles) y exportable a Excel con su detalle.'],
   ['V.2026.34', '2026-12-08', 'Colaboradores: cheque «Se le puede asignar ruta». Los ayudantes lo traen activo (se puede quitar); a un chofer u otro colaborador se le activa para elegirlo como ayudante en las rutas.'],
   ['V.2026.33', '2026-12-08', 'Por programar también en el celular: la Agenda del Centro deja la lista en la nube de la Agenda.'],
@@ -720,12 +721,75 @@ function viewAbsences() {
       <button class="btn icon" data-act="tl-prev" aria-label="Anterior">${ic('left')}</button>
       <div><div class="dtitle">Calendario de ausencias</div><div class="dsub">${fmtShort(start)} – ${fmtLong(end)}</div></div>
       <button class="btn icon" data-act="tl-next" aria-label="Siguiente">${ic('right')}</button></div>
-      <div class="row acts"><button class="btn" data-act="tl-today">Hoy</button><button class="btn dark" data-act="abs-new" data-tipo="vacaciones">+ Solicitud de vacaciones</button><button class="btn" data-act="abs-new" data-tipo="falta">+ Otra ausencia</button></div></div>
+      <div class="row acts"><button class="btn" data-act="tl-today">Hoy</button><button class="btn icon" data-act="abs-share" title="Compartir la gráfica de ausencias" aria-label="Compartir la gráfica de ausencias"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg></button><button class="btn dark" data-act="abs-new" data-tipo="vacaciones">+ Solicitud de vacaciones</button><button class="btn" data-act="abs-new" data-tipo="falta">+ Otra ausencia</button></div></div>
     <div class="legend"><span><i class="bg-vacaciones"></i>Vacaciones confirmadas</span><span><i style="border:2px dashed var(--rz-tx2,#9CA3AF)"></i>Vacaciones solicitadas (aprox.)</span>${tiposActivos().filter(([k]) => k !== 'vacaciones').map(([k, t]) => `<span><i class="bg-${k}"></i>${esc(t.label)}</span>`).join('')}<span><i style="background:#1A1D22;border:1px solid #323741"></i>Domingo</span><span><i style="background:rgba(217,119,6,.15);border:1px solid rgba(217,119,6,.3)"></i>Feriado</span></div>
     ${absDiaHtml(dsel)}
     <div class="tl-wrap">${head}${rows || '<div class="empty" style="padding:16px">Sin ausencias en este período.</div>'}</div>
     <div class="panel" style="margin-top:16px"><h2 style="font-size:16px">Vacaciones pendientes de confirmar por RRHH</h2>
       ${pend.length ? pend.map((a) => `<div class="row"><span><b>${esc(pname(a.personId))}</b> · ${fmtRange(a.desde, a.hasta)}</span><span class="spacer"></span><button class="btn sm" data-act="abs-edit" data-id="${a.id}">Confirmar fechas</button></div>`).join('') : '<div class="empty">Ninguna.</div>'}</div>`;
+}
+
+/* Imagen de la línea de tiempo de ausencias (las mismas 6 semanas que se ven), para compartir por WhatsApp
+   con la ventana de Compartir; si el equipo no puede compartir archivos, se descarga el PNG. Fondo blanco. */
+function lienzoAusencias() {
+  const N = 42, start = ui.tlStart, end = addDays(start, N - 1);
+  const days = [...Array(N)].map((_, i) => addDays(start, i));
+  const abs = all('absences').filter((a) => a.desde <= end && (a.hasta || a.desde) >= start);
+  const pids = [...new Set(abs.map((a) => a.personId))].sort((a, b) => pname(a).localeCompare(pname(b), 'es'));
+  const holSet = new Set(all('holidays').map((h) => h.fecha)), hoy = todayISO();
+  const P = 18, NW = 150, CW = 24, RH = 26, TOP = 64, HH = 36;
+  const tipos = [...new Set(abs.map((a) => a.tipo))];
+  const LH = 22, legRows = Math.ceil((tipos.length + 1) / 5);
+  const W = P * 2 + NW + N * CW, H = TOP + HH + Math.max(1, pids.length) * RH + 16 + legRows * LH + P;
+  const cv = document.createElement('canvas'), g = cv.getContext('2d');
+  cv.width = W * 2; cv.height = H * 2; g.scale(2, 2);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const txt = (t, x, y, o = {}) => { g.font = (o.b ? 'bold ' : '') + (o.s || 12) + 'px Arial, sans-serif'; g.fillStyle = o.c || '#1f2328'; g.textAlign = o.a || 'left'; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+  txt('Ausencias', P, 22, { b: 1, s: 17 });
+  txt(fmtShort(start) + ' – ' + fmtLong(end) + ' · ' + pids.length + ' colaboradores', P, 44, { s: 12, c: '#5b6270' });
+  const x0 = P + NW, y0 = TOP;
+  days.forEach((iso, i) => {
+    const x = x0 + i * CW, fondo = iso === hoy ? '#e8f0fe' : dow(iso) === 0 ? '#eef0f3' : holSet.has(iso) ? '#fdf0dc' : null;
+    if (fondo) { g.fillStyle = fondo; g.fillRect(x, y0, CW, HH + pids.length * RH); }
+    txt(DIAS_C[dow(iso)][0], x + CW / 2, y0 + 10, { a: 'center', s: 10, c: '#7a818c' });
+    txt(String(parse(iso).getDate()), x + CW / 2, y0 + 25, { a: 'center', s: 11, b: iso === hoy, c: iso === hoy ? '#1a56db' : '#1f2328' });
+    if (parse(iso).getDate() === 1 || i === 0) { g.strokeStyle = '#c9ced6'; g.beginPath(); g.moveTo(x + 0.5, y0); g.lineTo(x + 0.5, y0 + HH + pids.length * RH); g.stroke(); }
+  });
+  pids.forEach((pid, k) => {
+    const y = y0 + HH + k * RH;
+    g.strokeStyle = '#e3e6ea'; g.beginPath(); g.moveTo(P, y + 0.5); g.lineTo(W - P, y + 0.5); g.stroke();
+    let nom = pname(pid); g.font = 'bold 12px Arial, sans-serif'; while (g.measureText(nom).width > NW - 8 && nom.length > 3) nom = nom.slice(0, -2) + '…';
+    txt(nom, P, y + RH / 2, { b: 1 });
+    abs.filter((a) => a.personId === pid).forEach((a) => {
+      const s = Math.max(0, diffDays(start, a.desde)), e = Math.min(N - 1, diffDays(start, a.hasta || a.desde));
+      const sol = a.tipo === 'vacaciones' && a.estado === 'solicitada', col = (TIPOS[a.tipo] || {}).color || '#6B5D43';
+      const bx = x0 + s * CW + 2, bw = (e - s + 1) * CW - 4, by = y + 4, bh = RH - 8;
+      g.beginPath(); g.roundRect ? g.roundRect(bx, by, bw, bh, 4) : g.rect(bx, by, bw, bh);
+      if (sol) { g.fillStyle = '#fff'; g.fill(); g.setLineDash([4, 3]); g.strokeStyle = col; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); g.lineWidth = 1; }
+      else { g.fillStyle = col; g.fill(); }
+      if (e - s >= 2) { g.save(); g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); txt((TIPOS[a.tipo] || {}).label + (sol ? ' (aprox.)' : ''), bx + 6, by + bh / 2, { s: 11, b: 1, c: sol ? col : textOn(col) }); g.restore(); }
+    });
+  });
+  if (!pids.length) txt('Sin ausencias en este período.', x0, y0 + HH + RH / 2, { c: '#7a818c' });
+  let ly = y0 + HH + Math.max(1, pids.length) * RH + 16 + LH / 2, lx = P;
+  const items = tipos.map((t) => [t === 'vacaciones' ? 'Vacaciones confirmadas' : (TIPOS[t] || {}).label, (TIPOS[t] || {}).color, false]);
+  if (abs.some((a) => a.tipo === 'vacaciones' && a.estado === 'solicitada')) items.push(['Vacaciones solicitadas (aprox.)', (TIPOS.vacaciones || {}).color, true]);
+  items.forEach(([l, c, d], i) => {
+    if (i && i % 5 === 0) { ly += LH; lx = P; }
+    if (d) { g.setLineDash([3, 2]); g.strokeStyle = c; g.strokeRect(lx + 0.5, ly - 6.5, 14, 12); g.setLineDash([]); } else { g.fillStyle = c; g.fillRect(lx, ly - 6, 14, 12); }
+    txt(l, lx + 20, ly, { s: 11, c: '#3d434d' }); g.font = '11px Arial, sans-serif'; lx += 20 + g.measureText(l).width + 22;
+  });
+  return { cv, nombre: 'Ausencias ' + start + ' al ' + end + '.png' };
+}
+async function compartirAusencias() {
+  const { cv, nombre } = lienzoAusencias();
+  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+  const file = new File([blob], nombre, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Ausencias' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Imagen descargada: ' + nombre);
 }
 
 /* Quién está fuera un día: para decidir si se puede dar otro permiso. Se cambia el día con la fecha o tocando
@@ -1747,6 +1811,7 @@ document.addEventListener('click', async (ev) => {
     case 'tl-next': ui.tlStart = addDays(ui.tlStart, 28); render(); break;
     case 'tl-today': ui.tlStart = addDays(mondayOf(todayISO()), -7); ui.absDia = todayISO(); render(); break;
     case 'abs-dia': ui.absDia = el.dataset.d; render(); break;
+    case 'abs-share': compartirAusencias(); break;
     case 'q-tab': ui.q.tipo = el.dataset.k; render(); break;
     case 'rep-tipo': { const r = repCfg(), k = el.dataset.k; if (!k) r.tipos = []; else { const base = r.tipos.length ? r.tipos : Object.keys(TIPOS).filter((t) => !TIPOS[t].activo === false); r.tipos = base.includes(k) ? base.filter((x) => x !== k) : [...base, k]; if (r.tipos.length === Object.keys(TIPOS).filter((t) => !TIPOS[t].activo === false).length) r.tipos = []; } render(); break; }
     case 'rep-excel': exportarReporteAus(); break;
