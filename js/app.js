@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.31';
+const VERSION = 'V.2026.32';
 const CHANGELOG = [
+  ['V.2026.32', '2026-12-08', 'Por programar: las rutas de Temporadas (día de carga) y los pedidos con el cheque Agenda (día de despacho) aparecen en el día para programarlas. La Agenda pasa a abrirse desde el Centro (/apps/agenda) y trae sola la clave y los datos de antes.'],
   ['V.2026.31', '2026-12-07', 'Centro de Control: la tarjeta de la Agenda tiene flechas para ver otros días (una semana atrás y tres adelante).'],
   ['V.2026.30', '2026-12-07', 'Motivos de ausencia: al escribir el nombre y tocar Guardar ya no se pierde el clic.'],
   ['V.2026.29', '2026-12-07', 'Camiones: columnas ID y Candado; botones para exportar e importar la lista en Excel.'],
@@ -37,7 +38,7 @@ const LS_STATE = 'agenda.state.v1';
 const LS_KEY = 'agenda.syncKey';
 const LS_PENDING = 'agenda.pending';
 const LS_LASTSYNC = 'agenda.lastSync';
-const COLS = ['people', 'trucks', 'clients', 'products', 'holidays', 'absences', 'days', 'templates', 'meetings', 'abstypes'];
+const COLS = ['people', 'trucks', 'clients', 'products', 'holidays', 'absences', 'days', 'templates', 'meetings', 'abstypes', 'pend'];
 
 /* ---------------- Utilidades ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -385,6 +386,65 @@ function render() {
    el centro lo pide. */
 const CENTRO = ['https://centrocontrolpana.vercel.app'];
 let resumenPrevio = '';
+/* ---------------- Por programar: Temporadas y Pedidos ----------------
+   Con la Agenda dentro del Centro (/apps/agenda) se leen directo los datos de Temporadas (rz.temporadas)
+   y de Pedidos (pedpana.col). Entran sólo las rutas de temporada marcadas «Agenda» en Temporadas (el día
+   de CARGA) y los pedidos con el cheque «Agenda» (el día de DESPACHO = día de entrega del pedido).
+   Una ruta programada desde aquí queda ligada (origen) y el pendiente se da por hecho; «Ya está» lo
+   cierra a mano. El cliente que se elija queda recordado para la próxima. */
+const lsCache = {};
+function leerLS(k) { // se parsea sólo si cambió (el resumen del centro lo pide para varios días)
+  const raw = localStorage.getItem(k) || 'null';
+  if (lsCache[k] && lsCache[k].raw === raw) return lsCache[k].v;
+  let v = null; try { v = JSON.parse(raw); } catch (_) {}
+  lsCache[k] = { raw, v }; return v;
+}
+const fmtN = (n) => Number(n || 0).toLocaleString('es-GT');
+function pendientesDe(f) {
+  const out = [];
+  const T = leerLS('rz.temporadas');
+  ((T && T.temporadas) || []).forEach((t) => {
+    if (t.activa === false || !(t.agendaRutas || []).length) return;
+    const rs = new Set(t.agendaRutas), g = {};
+    (t.lineas || []).forEach((l) => {
+      if (l.carga !== f || !rs.has(l.ruta || '')) return;
+      const o = g[l.ruta || ''] || (g[l.ruta || ''] = { tiendas: new Set(), q: {} });
+      o.tiendas.add(l.suc); Object.entries(l.q || {}).forEach(([c, n]) => { o.q[c] = (o.q[c] || 0) + (+n || 0); });
+    });
+    Object.entries(g).sort(([a], [b]) => a.localeCompare(b, 'es', { numeric: true })).forEach(([ruta, o]) => out.push({
+      key: 'T|' + t.id + '|' + ruta + '|' + f, map: 'T|' + String(t.cadena || t.nombre || '').toUpperCase(), origen: 'Temporada',
+      titulo: [t.cadena, t.nombre].filter(Boolean).join(' · '),
+      sub: (/^ruta\b/i.test(ruta) ? ruta : 'Ruta ' + ruta) + ' · ' + o.tiendas.size + (o.tiendas.size === 1 ? ' tienda' : ' tiendas') + ' · ' + Object.entries(o.q).filter(([, n]) => n).map(([c, n]) => c + ' ' + fmtN(n)).join(' · '),
+    }));
+  });
+  const P = leerLS('pedpana.col'), g2 = {};
+  Object.values((P && P.pedidos) || {}).forEach((p) => {
+    if (!p || !p.agenda || p.borrado || p.estado === 'cancelado' || p.fecha !== f) return;
+    const c = String(p.cliente || '').trim(); (g2[c] = g2[c] || []).push(p);
+  });
+  Object.entries(g2).sort(([a], [b]) => a.localeCompare(b, 'es')).forEach(([c, ps]) => out.push({
+    key: 'P|' + c.toUpperCase() + '|' + f, map: 'P|' + c.toUpperCase(), origen: 'Pedido', titulo: c || '(sin cliente)',
+    sub: ps.map((p) => (p.codigo || p.clave || '') + ' ' + fmtN(p.unidades || p.bolsas) + (p.unidades ? '' : ' b')).join(' · '),
+  }));
+  return out;
+}
+function pendHecho(key, day) {
+  const r = get('pend', key); if (r && r.hecho) return 'manual';
+  return ((day && day.rutas) || []).some((x) => (x.origen || []).includes(key)) ? 'ruta' : '';
+}
+function pendHtml(day) {
+  const pend = pendientesDe(ui.date); if (!pend.length) return '';
+  const falta = pend.filter((p) => !pendHecho(p.key, day)).length;
+  return `<div class="pend-box"><div class="pend-h">Por programar${falta ? ` <span class="pend-n">${falta}</span>` : ' · todo programado'}</div>${pend.map((p) => {
+    const st = pendHecho(p.key, day);
+    return `<div class="pend${st ? ' ok' : ''}"><span class="tag">${p.origen}</span><div class="pend-t"><b>${esc(p.titulo)}</b><div class="muted">${esc(p.sub)}</div></div>
+      ${st ? `<span class="pend-ok">✓ ${st === 'ruta' ? 'Programada' : 'Ya está'}</span>${st === 'manual' ? `<button class="btn sm ghost" data-act="pend-undo" data-k="${esc(p.key)}">Deshacer</button>` : ''}`
+        : `<button class="btn sm" data-act="pend-prog" data-k="${esc(p.key)}">Programar</button><button class="btn sm ghost" data-act="pend-ok" data-k="${esc(p.key)}">Ya está</button>`}</div>`;
+  }).join('')}</div>`;
+}
+window.addEventListener('storage', (e) => { if (e.key === 'rz.temporadas' || e.key === 'pedpana.col') { try { if (!modalCtx) render(); resumenCentro(); } catch (_) {} } });
+window.addEventListener('rz-temp-cambio', () => { try { if (!modalCtx) render(); } catch (_) {} });
+
 function resumenDia(iso) {
   const d = get('days', iso), hol = holidayOf(iso);
   const gente = new Set();
@@ -407,6 +467,7 @@ function resumenDia(iso) {
       .map((a) => ({ nombre: pname(a.personId), tipo: (TIPOS[a.tipo] || {}).label || a.tipo })),
     reuniones: meetingsOn(iso).map((m) => ({ hora: m.hora || '', titulo: m.titulo || '' })),
     notas: d ? d.notas.map((n) => n.texto) : [],
+    porProgramar: pendientesDe(iso).filter((p) => !pendHecho(p.key, d || emptyDay(iso))).map((p) => ({ origen: p.origen, titulo: p.titulo, sub: p.sub })),
   };
 }
 function resumenCentro(forzar) {
@@ -499,6 +560,8 @@ function viewDay() {
     const need = trucksNeeded(r);
     const tags = [];
     if (r.parrillas) tags.push(`${esc(r.parrillas)} parrillas${r.camiones.length > 1 ? ' · ' + r.camiones.length + ' camiones' : ''}`);
+    if ((r.origen || []).some((k) => k[0] === 'T')) tags.push('Temporada');
+    if ((r.origen || []).some((k) => k[0] === 'P')) tags.push('Pedido');
     const lines = r.camiones.map((c) => {
       const pn = (id) => absIds.has(id) ? `<span class="strike">${esc(pname(id))}</span>` : esc(pname(id));
       const ay = (c.ayudantes || []).map(pn).join(', ');
@@ -537,6 +600,7 @@ function viewDay() {
   h += `<div class="paper">
     <div class="col">
       <section class="sec"><div class="sec-h"><h2>Rutas</h2><button class="btn sm" data-act="ruta-new">+ Ruta</button></div>
+        ${pendHtml(day)}
         ${rutas || '<div class="empty">Sin rutas. Usa “Copiar del ' + DIAS[dow(prevSame)].toLowerCase() + ' ' + parse(prevSame).getDate() + '” o agrega una ruta.</div>'}</section>
       <section class="sec"><div class="sec-h"><h2>Empaques</h2><button class="btn sm" data-act="emp-add">+ Producto</button></div>
         ${emp || '<div class="empty">Sin empaques registrados.</div>'}</section>
@@ -1010,8 +1074,10 @@ function rutaAction(act, el) {
   else if (act === 'save') {
     if (!r.clientes.length) return toast('Elige al menos un cliente');
     const day = getDay(ui.date);
+    const pd = modalCtx.pend;
+    if (pd) { r.origen = [...new Set([...(r.origen || []), pd.key])]; put('pend', { id: 'map:' + pd.map, cliente: r.clientes[0] }); }
     if (modalCtx.idx == null) day.rutas.push(r); else day.rutas[modalCtx.idx] = r;
-    saveDay(day); closeModal(); render(); return;
+    saveDay(day); closeModal(); render(); resumenCentro(); return;
   } else if (act === 'del') {
     const rIdx = modalCtx.idx;
     confirmBox('¿Borrar esta ruta del día?', 'Borrar', true).then((ok) => { if (ok) { const day = getDay(ui.date); day.rutas.splice(rIdx, 1); saveDay(day); } render(); });
@@ -1530,6 +1596,14 @@ document.addEventListener('click', async (ev) => {
     case 'day-clear': if (await confirmBox('¿Borrar rutas, empaques, Z18 y notas de este día?', 'Limpiar', true)) { const d = emptyDay(ui.date); d.abierto = day().abierto; saveDay(d); } render(); break;
     case 'toggle-open': { const d = day(); d.abierto = !d.abierto; saveDay(d); render(); break; }
     case 'ruta-new': rutaModal(null); break;
+    case 'pend-prog': {
+      const p = pendientesDe(ui.date).find((x) => x.key === el.dataset.k); if (!p) break;
+      rutaModal(null); modalCtx.pend = p;
+      const m = get('pend', 'map:' + p.map); if (m && m.cliente && get('clients', m.cliente)) modalCtx.r.clientes = [m.cliente];
+      drawRuta(); break;
+    }
+    case 'pend-ok': put('pend', { id: el.dataset.k, hecho: true }); render(); resumenCentro(); break;
+    case 'pend-undo': put('pend', { id: el.dataset.k, hecho: false }); render(); resumenCentro(); break;
     case 'ruta-edit': rutaModal(i); break;
     case 'emp-add': { const d = day(); const used = new Set(d.empaques.map((e) => e.prod)); const p = products().find((x) => !used.has(x.id)) || products()[0]; if (!p) return toast('Agrega productos en Parámetros'); d.empaques.push({ id: uid(), prod: p.id, cant: '' }); saveDay(d); render(); const ins = document.querySelectorAll('[data-change="emp-cant"]'); ins.length && ins[ins.length - 1].focus(); break; }
     case 'mov': {
@@ -1651,7 +1725,7 @@ async function syncNow(manual) {
   syncing = true; updateSyncUI();
   try {
     const pending = localStorage.getItem(LS_PENDING) === '1';
-    const res = await fetch('/api/sync', pending
+    const res = await fetch('api/sync', pending
       ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agenda-key': key }, body: JSON.stringify({ col: S.col }) }
       : { method: 'GET', headers: { 'x-agenda-key': key }, cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1727,6 +1801,30 @@ window.addEventListener('message', (ev) => {
   if (ev.data.tipo !== 'cc:mostrar') return;
   if (localStorage.getItem(LS_KEY)) syncNow(); else avisoCentro();
 });
+/* Mudanza al Centro: la Agenda pasó a servirse en centrocontrolpana.vercel.app/apps/agenda (para leer
+   Temporadas y Pedidos). Esa dirección empieza sin clave ni datos; la primera vez le pide al Centro los de
+   la Agenda anterior (agenda-chi-wheat, que dentro del Centro guarda su clave y su estado) y los toma. */
+const CC_ORIGIN = 'https://centrocontrolpana.vercel.app', AG_VIEJA = 'https://agenda-chi-wheat.vercel.app';
+window.addEventListener('message', (ev) => {
+  const d = ev.data; if (!d || !d.tipo) return;
+  // La Agenda vieja entrega su clave y su estado sólo al Centro
+  if (d.tipo === 'cc:pedir-migracion' && ev.origin === CC_ORIGIN && location.origin === AG_VIEJA && ev.source) {
+    ev.source.postMessage({ tipo: 'cc:datos-migracion', key: localStorage.getItem(LS_KEY) || '', state: localStorage.getItem(LS_STATE) || '', pending: localStorage.getItem(LS_PENDING) === '1' }, ev.origin);
+    return;
+  }
+  // La Agenda en el Centro recibe los datos (sólo si sigue sin clave y sin días propios)
+  if (d.tipo === 'cc:datos-migracion' && location.origin === CC_ORIGIN && ev.origin === CC_ORIGIN) {
+    if (localStorage.getItem(LS_KEY) || all('days').length) return;
+    if (d.key) localStorage.setItem(LS_KEY, d.key);
+    if (d.state) { localStorage.setItem(LS_STATE, d.state); if (d.pending) localStorage.setItem(LS_PENDING, '1'); }
+    localStorage.setItem('agenda.migrada', String(Date.now()));
+    if (d.key || d.state) location.reload();
+  }
+});
+function pedirMigracion() {
+  if (location.origin !== CC_ORIGIN || !EMBEBIDA || localStorage.getItem(LS_KEY) || localStorage.getItem('agenda.migrada') || all('days').length) return;
+  try { window.parent.postMessage({ tipo: 'cc:quiero-migracion' }, CC_ORIGIN); } catch (_) {}
+}
 window.addEventListener('online', () => { syncErr = false; syncNow(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
 
@@ -1766,7 +1864,8 @@ function start() {
   migrateV6();
   render();
   if (localStorage.getItem(LS_KEY)) syncNow();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+  pedirMigracion();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
 }
 window.__agenda = { wmWeek, mergeCols, people, get, put, pname, simpleModal, rutaModal, onPick, get S() { return S; }, get ctx() { return modalCtx; } };
