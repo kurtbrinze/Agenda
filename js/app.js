@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.33';
+const VERSION = 'V.2026.34';
 const CHANGELOG = [
+  ['V.2026.34', '2026-12-08', 'Colaboradores: cheque «Se le puede asignar ruta». Los ayudantes lo traen activo (se puede quitar); a un chofer u otro colaborador se le activa para elegirlo como ayudante en las rutas.'],
   ['V.2026.33', '2026-12-08', 'Por programar también en el celular: la Agenda del Centro deja la lista en la nube de la Agenda.'],
   ['V.2026.32', '2026-12-08', 'Por programar: las rutas de Temporadas (día de carga) y los pedidos con el cheque Agenda (día de despacho) aparecen en el día para programarlas. La Agenda pasa a abrirse desde el Centro (/apps/agenda) y trae sola la clave y los datos de antes.'],
   ['V.2026.31', '2026-12-07', 'Centro de Control: la tarjeta de la Agenda tiene flechas para ver otros días (una semana atrás y tres adelante).'],
@@ -104,6 +105,8 @@ const ROLES = { chofer: 'Chofer', ayudante: 'Ayudante', ambos: 'Chofer y ayudant
 const PUESTOS = ['Empacador', 'Empacadora', 'Verificador', 'Verificadora', 'Bodeguero', 'Auxiliar', 'Supervisor'];
 const isChofer = (p) => p.rol === 'chofer' || p.rol === 'ambos';
 const isAyud = (p) => p.rol === 'ayudante' || p.rol === 'ambos';
+/* Se le puede asignar ruta (como ayudante): los ayudantes sí por defecto; a cualquier otro se le activa con el cheque. */
+const puedeRuta = (p) => (p.asignaRuta != null ? !!p.asignaRuta : isAyud(p));
 const roleLabel = (p) => (p.rol === 'otro' ? (p.puesto || 'Otro') : ROLES[p.rol] || '');
 const puestoOf = (p) => p.puesto || roleLabel(p);
 const tarjeta = (p) => (p && p.tarjeta ? ' · #' + p.tarjeta : '');
@@ -832,7 +835,7 @@ function viewParams() {
     body = `<div class="sec-h"><h2>Colaboradores <span class="small muted">· ${activePeople().length} activos</span></h2>
       <div class="row">${[['todos', 'Todos'], ['chofer', 'Choferes'], ['ayudante', 'Ayudantes'], ['otro', 'Otros']].map(([k, l]) => `<button class="tab ${f === k ? 'on' : ''}" data-act="pf" data-k="${k}">${l}</button>`).join('')}<button class="btn sm dark" data-act="person-new">+ Colaborador</button></div></div>
       <input class="inp" style="max-width:340px" type="search" placeholder="Buscar nombre, tarjeta o puesto…" value="${esc(ui.peopleQ)}" data-filter="people" aria-label="Buscar colaborador">
-      <div class="pgrid" id="people-grid">${list.map((p) => { const a = absencesOn(todayISO()).find((x) => x.personId === p.id && absT.has(p.id)); return `<button class="pcard ${p.activo === false ? 'inactive' : ''}" data-act="person-edit" data-id="${p.id}" data-s="${esc(norm([p.nombre, p.tarjeta, p.puesto, roleLabel(p), p.area].join(' ')))}"><div class="row" style="justify-content:space-between;width:100%"><b>${esc(p.nombre)}</b>${a ? `<span class="pill t-${a.tipo}">${TIPOS[a.tipo].label}</span>` : ''}</div><span class="role ${p.rol}">${esc(roleLabel(p))}</span><span class="small muted">${p.tarjeta ? 'Tarjeta ' + esc(p.tarjeta) : 'Sin tarjeta'}${p.rol !== 'otro' && p.puesto && p.puesto !== ROLES[p.rol] ? ' · ' + esc(p.puesto) : ''}${p.area ? ' · ' + esc(p.area) : ''}</span>${isChofer(p) && (p.ayudantesFijos || []).length ? `<span class="small" style="color:var(--rz-tx2,#9CA3AF)">Ayudante fijo: ${esc(p.ayudantesFijos.map(pname).join(', '))}</span>` : ''}</button>`; }).join('')}</div><div class="empty hidden" data-noresult="people">Sin coincidencias. Revisa la ortografía o búscalo por número de tarjeta.</div>`;
+      <div class="pgrid" id="people-grid">${list.map((p) => { const a = absencesOn(todayISO()).find((x) => x.personId === p.id && absT.has(p.id)); return `<button class="pcard ${p.activo === false ? 'inactive' : ''}" data-act="person-edit" data-id="${p.id}" data-s="${esc(norm([p.nombre, p.tarjeta, p.puesto, roleLabel(p), p.area].join(' ')))}"><div class="row" style="justify-content:space-between;width:100%"><b>${esc(p.nombre)}</b>${a ? `<span class="pill t-${a.tipo}">${TIPOS[a.tipo].label}</span>` : ''}</div><span class="role ${p.rol}">${esc(roleLabel(p))}</span><span class="small muted">${p.tarjeta ? 'Tarjeta ' + esc(p.tarjeta) : 'Sin tarjeta'}${p.rol !== 'otro' && p.puesto && p.puesto !== ROLES[p.rol] ? ' · ' + esc(p.puesto) : ''}${p.area ? ' · ' + esc(p.area) : ''}</span>${!isAyud(p) && puedeRuta(p) ? '<span class="small" style="color:var(--rz-tx2,#9CA3AF)">Se le puede asignar ruta</span>' : isAyud(p) && !puedeRuta(p) ? '<span class="small" style="color:var(--rz-tx2,#9CA3AF)">No sale a ruta</span>' : ''}${isChofer(p) && (p.ayudantesFijos || []).length ? `<span class="small" style="color:var(--rz-tx2,#9CA3AF)">Ayudante fijo: ${esc(p.ayudantesFijos.map(pname).join(', '))}</span>` : ''}</button>`; }).join('')}</div><div class="empty hidden" data-noresult="people">Sin coincidencias. Revisa la ortografía o búscalo por número de tarjeta.</div>`;
   } else if (t === 'clientes') {
     body = `<div class="sec-h"><h2>Clientes</h2><button class="btn sm dark" data-act="client-new">+ Cliente</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Cliente</th><th>Registra parrillas</th><th>Estado</th></tr>${all('clients').sort(byName).map((c) => `<tr class="click" data-act="client-edit" data-id="${c.id}"><td><b>${esc(c.nombre)}</b></td><td>${c.usaParrillas ? 'Sí' : '—'}</td><td>${c.activo === false ? 'Inactivo' : 'Activo'}</td></tr>`).join('')}</table></div>`;
@@ -947,7 +950,7 @@ function drawRuta() {
   const needParr = r.clientes.some((c) => (get('clients', c) || {}).usaParrillas) || r.parrillas;
   const need = trucksNeeded(r);
   const choferes = activePeople().filter(isChofer);
-  const ayud = activePeople().filter(isAyud);
+  const ayud = activePeople().filter(puedeRuta);
   const tr = trucks().sort(byCapacity).filter((t) => (truckOn(t) && (!(t.uso || []).length || (t.uso || []).includes('rutas') || (t.uso || []).includes('apoyo'))) || r.camiones.some((c) => c.truck === t.id));
   const used = assignedElsewhere(idx);
   const usedT = trucksElsewhere(idx);
@@ -1520,11 +1523,12 @@ function drawSimple() {
     + ((r.rol === 'chofer' || r.rol === 'ambos') ? (() => {
       /* Ayudante fijo: al poner a este chofer en una ruta, sus ayudantes se llenan solos (se pueden cambiar en el día). */
       const sel = r.ayudantesFijos || [];
-      const ays = people().filter((x) => x.id !== r.id && x.activo !== false && isAyud(x)).sort(byName);
+      const ays = people().filter((x) => x.id !== r.id && x.activo !== false && puedeRuta(x)).sort(byName);
       return `<div class="field"><span class="flabel">Ayudante fijo <span class="small muted">· se pone solo al elegir a este chofer en una ruta; en el día se puede cambiar</span></span>
         <input class="inp" type="search" placeholder="Buscar ayudante…" data-ayfq style="max-width:260px;margin-bottom:6px" aria-label="Buscar ayudante">
         <div class="chips" style="max-height:150px;overflow:auto">${ays.map((x) => `<button type="button" class="chip ${sel.includes(x.id) ? 'on' : ''}" data-sact="ayf" data-k="${x.id}" data-ayfn="${esc(norm(x.nombre))}">${esc(x.nombre)}</button>`).join('')}</div></div>`;
     })() : '')
+    + `<div class="field"><label class="row" style="gap:8px;cursor:pointer;align-items:center"><input type="checkbox" data-sact="ruta" ${puedeRuta(r) ? 'checked' : ''} style="width:18px;height:18px"> <span><b>Se le puede asignar ruta</b> <span class="small muted">· aparece para elegirlo como ayudante en las rutas${isAyud(r) ? ' (los ayudantes lo tienen activo; quítalo si no debe salir a ruta)' : ''}</span></span></label></div>`
     + tog('activo', 'Estado', 'Activo', 'Inactivo');
   if (sk === 'client') f = inp('nombre', 'Nombre') + tog('usaParrillas', 'Registra parrillas del pedido', 'Sí', 'No') + tog('activo', 'Estado', 'Activo', 'Inactivo');
   if (sk === 'prod') f = inp('codigo', 'Código') + inp('desc', 'Descripción (opcional)') + inp('orden', 'Orden en la lista', 'number');
@@ -1535,6 +1539,7 @@ function drawSimple() {
 function simpleAction(act, el) {
   const { r, def, sk } = modalCtx;
   if (act === 'set') r[el.dataset.k] = !!el.dataset.v;
+  else if (act === 'ruta') { r.asignaRuta = el.checked; }
   else if (act === 'rol') { r.rol = el.dataset.k; if (r.rol === 'otro' && r.area === 'Despacho') r.area = ''; }
   else if (act === 'ayf') { const id = el.dataset.k, a = r.ayudantesFijos || []; r.ayudantesFijos = a.includes(id) ? a.filter((x) => x !== id) : [...a, id]; }
   else if (act === 'del') { const id = r.id; return confirmBox('¿Borrar este registro?', 'Borrar', true).then((ok) => { if (ok) del(def.col, id); render(); }); }
