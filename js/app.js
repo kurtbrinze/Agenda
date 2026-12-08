@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.34';
+const VERSION = 'V.2026.35';
 const CHANGELOG = [
+  ['V.2026.35', '2026-12-08', 'Consultas › Reporte de ausencias: configurable (filas y columnas por colaborador, motivo, mes, rol o área; en días o veces; filtros de motivos, rol, área y colaborador; días hábiles) y exportable a Excel con su detalle.'],
   ['V.2026.34', '2026-12-08', 'Colaboradores: cheque «Se le puede asignar ruta». Los ayudantes lo traen activo (se puede quitar); a un chofer u otro colaborador se le activa para elegirlo como ayudante en las rutas.'],
   ['V.2026.33', '2026-12-08', 'Por programar también en el celular: la Agenda del Centro deja la lista en la nube de la Agenda.'],
   ['V.2026.32', '2026-12-08', 'Por programar: las rutas de Temporadas (día de carga) y los pedidos con el cheque Agenda (día de despacho) aparecen en el día para programarlas. La Agenda pasa a abrirse desde el Centro (/apps/agenda) y trae sola la clave y los datos de antes.'],
@@ -751,7 +752,7 @@ function absDiaHtml(iso) {
 /* ---------------- Vista: Consultas ---------------- */
 function viewQueries() {
   const q = ui.q;
-  const tabs = [['colaborador', 'Por colaborador'], ['cliente', 'Por cliente'], ['ausencias', 'Ausencias por fecha'], ['reuniones', 'Reuniones'], ['notas', 'Buscar en notas']];
+  const tabs = [['colaborador', 'Por colaborador'], ['cliente', 'Por cliente'], ['ausencias', 'Ausencias por fecha'], ['reporte', 'Reporte de ausencias'], ['reuniones', 'Reuniones'], ['notas', 'Buscar en notas']];
   let body = '';
   if (q.tipo === 'colaborador') {
     const years = yearsAvailable();
@@ -782,6 +783,8 @@ function viewQueries() {
   } else if (q.tipo === 'ausencias') {
     const res = all('absences').filter((a) => a.desde <= q.hasta && (a.hasta || a.desde) >= q.desde).sort((a, b) => a.desde.localeCompare(b.desde));
     body = `<div class="row">${rangeInputs()}</div>${res.length ? `<div class="tbl-wrap"><table class="tbl"><tr><th>Colaborador</th><th>Tipo</th><th>Fechas</th><th>Motivo</th></tr>${res.map((a) => `<tr class="click" data-act="abs-edit" data-id="${a.id}"><td><b>${esc(pname(a.personId))}</b></td><td class="t-${a.tipo}">${TIPOS[a.tipo].label}${a.tipo === 'vacaciones' && a.estado === 'solicitada' ? ' (aprox.)' : ''}</td><td>${fmtRange(a.desde, a.hasta)}</td><td>${esc(a.motivo || '')}</td></tr>`).join('')}</table></div>` : '<div class="empty">Sin ausencias en el rango.</div>'}`;
+  } else if (q.tipo === 'reporte') {
+    body = vistaReporteAus();
   } else if (q.tipo === 'reuniones') {
     const t = norm(q.text);
     const res = all('meetings').filter((m) => m.fecha >= q.desde && m.fecha <= q.hasta && (!t || norm([m.titulo, m.lugar, m.plataforma, m.notas].join(' ')).includes(t))).sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
@@ -797,6 +800,90 @@ function viewQueries() {
   }
   return `<div class="dayhead"><div><div class="dtitle">Consultas</div></div></div>
     <div class="panel"><div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${q.tipo === k ? 'on' : ''}" data-act="q-tab" data-k="${k}">${l}</button>`).join('')}</div>${body}</div>`;
+}
+/* ---------------- Reporte de ausencias (configurable) ----------------
+   Cada ausencia se abre en días dentro del rango; se agrupa en filas y columnas (colaborador, motivo, mes,
+   puesto/rol, área) y se mide en días o en veces (registros). Filtros: motivos, rol, área, colaborador,
+   vacaciones solicitadas y días hábiles (sin domingos ni feriados). Se exporta a Excel tal como se ve. */
+const REP_DIM = { persona: 'Colaborador', tipo: 'Motivo', mes: 'Mes', rol: 'Rol', area: 'Área', ninguna: '(sin columnas)' };
+function repCfg() {
+  const r = ui.q.rep || (ui.q.rep = { filas: 'persona', cols: 'tipo', medida: 'dias', tipos: [], rol: '', area: '', persona: '', solicitadas: true, habiles: false, detalle: false });
+  return r;
+}
+const mesLbl = (ym) => { const [y, m] = ym.split('-'); return MESES[+m - 1].replace(/^./, (c) => c.toUpperCase()) + ' ' + y; };
+function datosReporteAus() {
+  const r = repCfg(), q = ui.q, tipos = new Set(r.tipos);
+  const regs = [];
+  all('absences').filter((a) => a.desde <= q.hasta && (a.hasta || a.desde) >= q.desde).forEach((a) => {
+    if (tipos.size && !tipos.has(a.tipo)) return;
+    if (!r.solicitadas && a.tipo === 'vacaciones' && a.estado === 'solicitada') return;
+    const p = get('people', a.personId) || { nombre: '(sin colaborador)' };
+    if (r.persona && a.personId !== r.persona) return;
+    if (r.rol && !(r.rol === 'chofer' ? isChofer(p) : r.rol === 'ayudante' ? isAyud(p) : p.rol === 'otro')) return;
+    if (r.area && (p.area || '') !== r.area) return;
+    let f = a.desde < q.desde ? q.desde : a.desde; const fin = (a.hasta || a.desde) > q.hasta ? q.hasta : (a.hasta || a.desde);
+    const dias = [];
+    for (; f <= fin; f = addDays(f, 1)) { if (r.habiles && (dow(f) === 0 || holidayOf(f))) continue; dias.push(f); }
+    if (!dias.length) return;
+    regs.push({ a, p, dias });
+  });
+  const clave = (dim, x, f) => dim === 'persona' ? [x.a.personId, x.p.nombre] : dim === 'tipo' ? [x.a.tipo, (TIPOS[x.a.tipo] || {}).label || x.a.tipo] : dim === 'mes' ? [f.slice(0, 7), mesLbl(f.slice(0, 7))] : dim === 'rol' ? [x.p.rol || '', roleLabel(x.p) || '—'] : dim === 'area' ? [x.p.area || '', x.p.area || '(sin área)'] : ['', 'Total'];
+  const filas = new Map(), cols = new Map(), celda = new Map(), vistos = new Map();
+  const suma = (fk, ck, id, n) => { const k = fk + '\u0001' + ck; if (r.medida === 'veces') { const s2 = vistos.get(k) || vistos.set(k, new Set()).get(k); if (s2.has(id)) return; s2.add(id); n = 1; } celda.set(k, (celda.get(k) || 0) + n); };
+  regs.forEach((x) => x.dias.forEach((f) => {
+    const [fk, fl] = clave(r.filas, x, f), [ck, cl] = clave(r.cols, x, f);
+    filas.set(fk, fl); cols.set(ck, cl);
+    suma(fk, ck, x.a.id, 1); suma(fk, '\u0002', x.a.id, 1); suma('\u0002', ck, x.a.id, 1); suma('\u0002', '\u0002', x.a.id, 1);
+  }));
+  const ord = (dim, m) => [...m.entries()].sort((a, b) => dim === 'mes' ? a[0].localeCompare(b[0]) : dim === 'tipo' ? Object.keys(TIPOS).indexOf(a[0]) - Object.keys(TIPOS).indexOf(b[0]) : String(a[1]).localeCompare(String(b[1]), 'es'));
+  const v = (fk, ck) => celda.get(fk + '\u0001' + ck) || 0;
+  return { r, regs, F: ord(r.filas, filas), C: r.cols === 'ninguna' ? [] : ord(r.cols, cols), v, T: '\u0002' };
+}
+function vistaReporteAus() {
+  const r = repCfg(), D = datosReporteAus(), areas = [...new Set(people().map((p) => p.area).filter(Boolean))].sort();
+  const opt = (k, sel, keys) => keys.map((x) => `<option value="${x}" ${sel === x ? 'selected' : ''}>${REP_DIM[x]}</option>`).join('');
+  const u = r.medida === 'veces' ? 'veces' : 'días';
+  const tipos = Object.keys(TIPOS).filter((t) => !TIPOS[t].activo === false || r.tipos.includes(t));
+  const cfg = `<div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">${rangeInputs()}
+      <label class="small muted">Filas <select class="sel" data-change="rep" data-k="filas">${opt('filas', r.filas, ['persona', 'tipo', 'mes', 'rol', 'area'])}</select></label>
+      <label class="small muted">Columnas <select class="sel" data-change="rep" data-k="cols">${opt('cols', r.cols, ['tipo', 'mes', 'persona', 'rol', 'area', 'ninguna'].filter((x) => x !== r.filas))}</select></label>
+      <label class="small muted">Medir en <select class="sel" data-change="rep" data-k="medida"><option value="dias" ${r.medida === 'dias' ? 'selected' : ''}>Días</option><option value="veces" ${r.medida === 'veces' ? 'selected' : ''}>Veces (registros)</option></select></label>
+      <label class="small muted">Rol <select class="sel" data-change="rep" data-k="rol"><option value="">Todos</option><option value="chofer" ${r.rol === 'chofer' ? 'selected' : ''}>Choferes</option><option value="ayudante" ${r.rol === 'ayudante' ? 'selected' : ''}>Ayudantes</option><option value="otro" ${r.rol === 'otro' ? 'selected' : ''}>Otros</option></select></label>
+      ${areas.length ? `<label class="small muted">Área <select class="sel" data-change="rep" data-k="area"><option value="">Todas</option>${areas.map((a) => `<option ${r.area === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>` : ''}
+      <label class="small muted">Colaborador <select class="sel" data-change="rep" data-k="persona"><option value="">Todos</option>${people().sort(byName).map((p) => `<option value="${p.id}" ${r.persona === p.id ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select></label></div>
+    <div class="chips" style="margin:10px 0 4px"><span class="small muted">Motivos:</span>${tipos.map((t) => `<button type="button" class="chip ${!r.tipos.length || r.tipos.includes(t) ? 'on' : ''}" data-act="rep-tipo" data-k="${t}"><span class="pill t-${t}" style="padding:0 6px">${esc(TIPOS[t].label)}</span></button>`).join('')}${r.tipos.length ? '<button type="button" class="chip" data-act="rep-tipo" data-k="">Todos</button>' : ''}</div>
+    <div class="row" style="gap:16px;flex-wrap:wrap;margin:6px 0 10px">
+      <label class="small"><input type="checkbox" data-change="rep" data-k="habiles" ${r.habiles ? 'checked' : ''}> Solo días hábiles (sin domingos ni feriados)</label>
+      <label class="small"><input type="checkbox" data-change="rep" data-k="solicitadas" ${r.solicitadas ? 'checked' : ''}> Incluir vacaciones solicitadas (aprox.)</label>
+      <label class="small"><input type="checkbox" data-change="rep" data-k="detalle" ${r.detalle ? 'checked' : ''}> Ver el detalle de cada ausencia</label>
+      <button class="btn sm dark" data-act="rep-excel" ${D.regs.length ? '' : 'disabled'}>Exportar a Excel</button></div>`;
+  if (!D.regs.length) return cfg + '<div class="empty">Sin ausencias con estos filtros.</div>';
+  const n = (x) => (x ? x.toLocaleString('en-US') : '');
+  const cols = D.C;
+  const tabla = `<div class="tbl-wrap"><table class="tbl"><tr><th>${REP_DIM[r.filas]}</th>${cols.map(([, l]) => `<th style="text-align:right">${esc(l)}</th>`).join('')}<th style="text-align:right">Total ${u}</th></tr>
+    ${D.F.map(([fk, fl]) => `<tr><td><b>${esc(fl)}</b></td>${cols.map(([ck]) => `<td style="text-align:right">${n(D.v(fk, ck))}</td>`).join('')}<td style="text-align:right"><b>${n(D.v(fk, D.T))}</b></td></tr>`).join('')}
+    <tr><td><b>Total</b></td>${cols.map(([ck]) => `<td style="text-align:right"><b>${n(D.v(D.T, ck))}</b></td>`).join('')}<td style="text-align:right"><b>${n(D.v(D.T, D.T))}</b></td></tr></table></div>`;
+  const totDias = D.regs.reduce((a, x) => a + x.dias.length, 0), gente = new Set(D.regs.map((x) => x.a.personId)).size;
+  const stat = `<div class="stat"><div><b>${D.regs.length}</b>ausencias</div><div><b>${totDias}</b>días${r.habiles ? ' hábiles' : ''}</div><div><b>${gente}</b>colaboradores</div></div>`;
+  const det = r.detalle ? `<h3 style="font-size:15px;margin-top:16px">Detalle</h3><div class="tbl-wrap"><table class="tbl"><tr><th>Colaborador</th><th>Rol</th><th>Motivo</th><th>Desde</th><th>Hasta</th><th style="text-align:right">Días en el rango</th><th>Estado</th><th>Nota</th></tr>
+    ${D.regs.slice().sort((a, b) => a.a.desde.localeCompare(b.a.desde)).map((x) => `<tr class="click" data-act="abs-edit" data-id="${x.a.id}"><td><b>${esc(x.p.nombre)}</b></td><td>${esc(roleLabel(x.p) || '')}</td><td><span class="pill t-${x.a.tipo}">${esc((TIPOS[x.a.tipo] || {}).label || x.a.tipo)}</span></td><td>${fmtShort(x.a.desde)}</td><td>${fmtShort(x.a.hasta || x.a.desde)}</td><td style="text-align:right">${x.dias.length}</td><td>${x.a.tipo === 'vacaciones' ? (x.a.estado === 'solicitada' ? 'Solicitada' : 'Confirmada') : '—'}</td><td>${esc(x.a.motivo || '')}</td></tr>`).join('')}</table></div>` : '';
+  return cfg + stat + tabla + det;
+}
+async function exportarReporteAus() {
+  try {
+    const X = await cargarXLSX(), D = datosReporteAus(), r = D.r, u = r.medida === 'veces' ? 'veces' : 'días';
+    const head = [REP_DIM[r.filas], ...D.C.map(([, l]) => l), 'Total ' + u];
+    const aoa = [['Reporte de ausencias · ' + fmtShort(ui.q.desde) + ' al ' + fmtShort(ui.q.hasta)],
+      ['Filas: ' + REP_DIM[r.filas] + ' · Columnas: ' + REP_DIM[r.cols] + ' · En ' + u + (r.habiles ? ' hábiles' : '') + (r.tipos.length ? ' · Motivos: ' + r.tipos.map((t) => TIPOS[t].label).join(', ') : '') + (r.rol ? ' · Rol: ' + r.rol : '') + (r.area ? ' · Área: ' + r.area : '') + (r.persona ? ' · ' + pname(r.persona) : '')], [], head,
+      ...D.F.map(([fk, fl]) => [fl, ...D.C.map(([ck]) => D.v(fk, ck) || null), D.v(fk, D.T)]), ['Total', ...D.C.map(([ck]) => D.v(D.T, ck) || null), D.v(D.T, D.T)]];
+    const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = head.map((h, i) => ({ wch: i ? Math.max(9, String(h).length + 2) : 26 }));
+    const det = [['Colaborador', 'Tarjeta', 'Rol', 'Área', 'Motivo', 'Desde', 'Hasta', 'Días en el rango', 'Estado', 'Nota'],
+      ...D.regs.slice().sort((a, b) => a.a.desde.localeCompare(b.a.desde)).map((x) => [x.p.nombre, x.p.tarjeta || '', roleLabel(x.p) || '', x.p.area || '', (TIPOS[x.a.tipo] || {}).label || x.a.tipo, x.a.desde, x.a.hasta || x.a.desde, x.dias.length, x.a.tipo === 'vacaciones' ? (x.a.estado === 'solicitada' ? 'Solicitada' : 'Confirmada') : '', x.a.motivo || ''])];
+    const ws2 = X.utils.aoa_to_sheet(det); ws2['!cols'] = [26, 10, 16, 14, 16, 12, 12, 14, 12, 30].map((w) => ({ wch: w }));
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Reporte'); X.utils.book_append_sheet(wb, ws2, 'Detalle');
+    X.writeFile(wb, `Ausencias ${ui.q.desde} al ${ui.q.hasta}.xlsx`);
+    toast('Reporte exportado');
+  } catch (e) { toast(e.message || 'No se pudo exportar'); }
 }
 function rangeInputs() {
   return `<label class="small muted">Desde <input class="inp" style="width:160px" type="date" value="${ui.q.desde}" data-change="q-desde"></label><label class="small muted">Hasta <input class="inp" style="width:160px" type="date" value="${ui.q.hasta}" data-change="q-hasta"></label>`;
@@ -1661,6 +1748,8 @@ document.addEventListener('click', async (ev) => {
     case 'tl-today': ui.tlStart = addDays(mondayOf(todayISO()), -7); ui.absDia = todayISO(); render(); break;
     case 'abs-dia': ui.absDia = el.dataset.d; render(); break;
     case 'q-tab': ui.q.tipo = el.dataset.k; render(); break;
+    case 'rep-tipo': { const r = repCfg(), k = el.dataset.k; if (!k) r.tipos = []; else { const base = r.tipos.length ? r.tipos : Object.keys(TIPOS).filter((t) => !TIPOS[t].activo === false); r.tipos = base.includes(k) ? base.filter((x) => x !== k) : [...base, k]; if (r.tipos.length === Object.keys(TIPOS).filter((t) => !TIPOS[t].activo === false).length) r.tipos = []; } render(); break; }
+    case 'rep-excel': exportarReporteAus(); break;
     case 'ptab': ui.paramTab = el.dataset.k; render(); break;
     case 'pf': ui.peopleFilter = el.dataset.k; render(); break;
     case 'tf': ui.truckFilter = el.dataset.k; render(); break;
@@ -1718,6 +1807,7 @@ document.addEventListener('change', (ev) => {
     case 'q-desde': ui.q.desde = el.value; render(); break;
     case 'q-hasta': ui.q.hasta = el.value; render(); break;
     case 'q-text': ui.q.text = el.value; render(); break;
+    case 'rep': { const r = repCfg(), k = el.dataset.k; r[k] = el.type === 'checkbox' ? el.checked : el.value; if (k === 'filas' && r.cols === r.filas) r.cols = r.filas === 'tipo' ? 'mes' : 'tipo'; render(); break; }
     case 'restore': restoreBackup(el.files[0]); break;
   }
 });
