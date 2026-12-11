@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.36';
+const VERSION = 'V.2026.37';
 const CHANGELOG = [
+  ['V.2026.37', '2026-12-11', 'Rutas del día en columnas (3 o 4) y en orden alfabético. Parámetros › Rutas fijas: una ruta con camión, chofer y ayudantes que se coloca sola en los días marcados de la semana actual.'],
   ['V.2026.36', '2026-12-08', 'Ausencias: botón para compartir la gráfica (línea de tiempo de 6 semanas) como imagen por WhatsApp; si el equipo no puede compartir, se descarga.'],
   ['V.2026.35', '2026-12-08', 'Consultas › Reporte de ausencias: configurable (filas y columnas por colaborador, motivo, mes, rol o área; en días o veces; filtros de motivos, rol, área y colaborador; días hábiles) y exportable a Excel con su detalle.'],
   ['V.2026.34', '2026-12-08', 'Colaboradores: cheque «Se le puede asignar ruta». Los ayudantes lo traen activo (se puede quitar); a un chofer u otro colaborador se le activa para elegirlo como ayudante en las rutas.'],
@@ -42,7 +43,7 @@ const LS_STATE = 'agenda.state.v1';
 const LS_KEY = 'agenda.syncKey';
 const LS_PENDING = 'agenda.pending';
 const LS_LASTSYNC = 'agenda.lastSync';
-const COLS = ['people', 'trucks', 'clients', 'products', 'holidays', 'absences', 'days', 'templates', 'meetings', 'abstypes', 'pend'];
+const COLS = ['people', 'trucks', 'clients', 'products', 'holidays', 'absences', 'days', 'templates', 'meetings', 'abstypes', 'pend', 'fijas'];
 
 /* ---------------- Utilidades ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -374,6 +375,7 @@ function renderShell() {
 
 function render() {
   rebuildTipos();
+  aplicarFijasAuto();
   renderShell();
   const v = $('#view');
   const fn = { dia: viewDay, semana: viewWeek, ausencias: viewAbsences, consultas: viewQueries, parametros: viewParams, ajustes: viewSettings }[ui.view];
@@ -583,13 +585,14 @@ function viewDay() {
   });
 
   // Rutas
-  const rutas = day.rutas.map((r, i) => {
+  const rutas = day.rutas.map((r, i) => [r, i]).sort((a, b) => rutaNombre(a[0]).localeCompare(rutaNombre(b[0]), 'es')).map(([r, i]) => {
     const bad = r.camiones.some((c) => absIds.has(c.chofer) || (c.ayudantes || []).some((a) => absIds.has(a)));
     const need = trucksNeeded(r);
     const tags = [];
     if (r.parrillas) tags.push(`${esc(r.parrillas)} parrillas${r.camiones.length > 1 ? ' · ' + r.camiones.length + ' camiones' : ''}`);
     if ((r.origen || []).some((k) => k[0] === 'T')) tags.push('Temporada');
     if ((r.origen || []).some((k) => k[0] === 'P')) tags.push('Pedido');
+    if ((r.origen || []).some((k) => k[0] === 'F')) tags.push('Fija');
     const lines = r.camiones.map((c) => {
       const pn = (id) => absIds.has(id) ? `<span class="strike">${esc(pname(id))}</span>` : esc(pname(id));
       const ay = (c.ayudantes || []).map(pn).join(', ');
@@ -598,7 +601,7 @@ function viewDay() {
     return `<div class="ruta-wrap"><button class="card ruta ${bad ? 'conflict' : ''}" data-act="ruta-edit" data-i="${i}">
       <div class="top"><b>${esc(r.clientes.map(cname).join(' + ') || 'Ruta sin cliente')}</b>${tags.map((t) => `<span class="tag">${t}</span>`).join('')}</div>
       ${lines}${need && need > r.camiones.length ? `<div class="hint warn">Por capacidad se necesitan ${need} camiones</div>` : ''}</button>
-      ${movBtns('ruta', i, day.rutas.length)}</div>`;
+      </div>`;
   }).join('');
 
   const prods = products();
@@ -625,11 +628,13 @@ function viewDay() {
   const abs = absencesOn(iso).sort((a, b) => Object.keys(TIPOS).indexOf(a.tipo) - Object.keys(TIPOS).indexOf(b.tipo));
   const absH = abs.map((a) => `<button class="abs t-${a.tipo}" data-act="abs-edit" data-id="${a.id}"><span class="dot bg-${a.tipo}"></span><span><b>${esc(pname(a.personId))}</b> · ${TIPOS[a.tipo].label}${a.motivo ? ' · ' + esc(a.motivo) : (a.tipo === 'falta' ? ' · sin reportarse' : '')} · ${fmtRange(a.desde, a.hasta)}${a.tipo === 'vacaciones' ? (a.estado === 'solicitada' ? ' <span class="muted">(solicitadas, aprox.)</span>' : ' <span class="t-permiso">(confirmadas RRHH)</span>') : ''}${a.comunicado ? ' <span class="muted small">· enviado</span>' : ''}</span></button>`).join('');
 
-  h += `<div class="paper">
-    <div class="col">
+  h += `<div class="paper rutas-paper"><div class="col">
       <section class="sec"><div class="sec-h"><h2>Rutas</h2><button class="btn sm" data-act="ruta-new">+ Ruta</button></div>
         ${pendHtml(day)}
-        ${rutas || '<div class="empty">Sin rutas. Usa “Copiar del ' + DIAS[dow(prevSame)].toLowerCase() + ' ' + parse(prevSame).getDate() + '” o agrega una ruta.</div>'}</section>
+        ${rutas ? '<div class="rutas-grid">' + rutas + '</div>' : '<div class="empty">Sin rutas. Usa “Copiar del ' + DIAS[dow(prevSame)].toLowerCase() + ' ' + parse(prevSame).getDate() + '” o agrega una ruta.</div>'}</section>
+    </div></div>
+    <div class="paper">
+    <div class="col">
       <section class="sec"><div class="sec-h"><h2>Empaques</h2><button class="btn sm" data-act="emp-add">+ Producto</button></div>
         ${emp || '<div class="empty">Sin empaques registrados.</div>'}</section>
       <section class="sec"><div class="sec-h"><h2>Notas importantes</h2></div>
@@ -961,7 +966,7 @@ function yearsAvailable() {
 
 /* ---------------- Vista: Parámetros ---------------- */
 function viewParams() {
-  const tabs = [['camiones', 'Camiones'], ['personal', 'Colaboradores'], ['clientes', 'Clientes'], ['productos', 'Productos de empaque'], ['motivos', 'Motivos de ausencia'], ['feriados', 'Feriados']];
+  const tabs = [['camiones', 'Camiones'], ['personal', 'Colaboradores'], ['clientes', 'Clientes'], ['fijas', 'Rutas fijas'], ['productos', 'Productos de empaque'], ['motivos', 'Motivos de ausencia'], ['feriados', 'Feriados']];
   let body = '';
   const t = ui.paramTab;
   if (t === 'camiones') {
@@ -990,6 +995,11 @@ function viewParams() {
   } else if (t === 'clientes') {
     body = `<div class="sec-h"><h2>Clientes</h2><button class="btn sm dark" data-act="client-new">+ Cliente</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Cliente</th><th>Registra parrillas</th><th>Estado</th></tr>${all('clients').sort(byName).map((c) => `<tr class="click" data-act="client-edit" data-id="${c.id}"><td><b>${esc(c.nombre)}</b></td><td>${c.usaParrillas ? 'Sí' : '—'}</td><td>${c.activo === false ? 'Inactivo' : 'Activo'}</td></tr>`).join('')}</table></div>`;
+  } else if (t === 'fijas') {
+    const sem = semanaFijas();
+    body = `<div class="sec-h"><h2>Rutas fijas</h2><button class="btn sm dark" data-act="fija-new">+ Ruta fija</button></div>
+      <div class="hint">Rutas que salen siempre igual. Se colocan solas, con su camión, chofer y ayudantes, en los días marcados de la semana actual (${esc(fmtShort(sem[0]))} al ${esc(fmtShort(sem[sem.length - 1]))}). En el día se pueden cambiar o borrar como cualquier ruta, y si la borras de un día no vuelve a aparecer ese día.</div>
+      <div class="tbl-wrap"><table class="tbl"><tr><th>Ruta</th><th>Días</th><th>Camión</th><th>Chofer</th><th>Ayudantes</th><th>Estado</th></tr>${fijas().map((x) => { const c = (x.camiones || [])[0] || {}; return `<tr class="click ${x.activa === false ? 'off' : ''}" data-act="fija-edit" data-id="${x.id}"><td><b>${esc(rutaNombre(x))}</b>${(x.camiones || []).length > 1 ? ` <span class="small muted">· ${x.camiones.length} camiones</span>` : ''}</td><td>${(x.dias || []).length === 6 ? 'Lunes a sábado' : DIAS_FIJA.filter(([w]) => (x.dias || []).includes(w)).map(([w]) => DIAS[w].slice(0, 3)).join(', ')}</td><td>${esc(c.truck ? tname(c.truck) : '—')}</td><td>${esc(c.chofer ? pname(c.chofer) : '—')}</td><td>${esc((c.ayudantes || []).map(pname).join(', ') || '—')}</td><td>${x.activa === false ? 'Pausada' : 'Activa'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Aún no hay rutas fijas.</td></tr>'}</table></div>`;
   } else if (t === 'productos') {
     body = `<div class="sec-h"><h2>Productos de empaque</h2><button class="btn sm dark" data-act="prod-new">+ Producto</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Código</th><th>Descripción</th><th>Orden</th></tr>${products().map((p) => `<tr class="click" data-act="prod-edit" data-id="${p.id}"><td><b>${esc(p.codigo)}</b></td><td>${esc(p.desc || '')}</td><td>${p.orden ?? ''}</td></tr>`).join('')}</table></div>`;
@@ -1086,6 +1096,62 @@ function confirmBox(msg, okLabel = 'Aceptar', danger = false) {
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2400); }
 
+const rutaNombre = (r) => (r.clientes || []).map(cname).join(' + ') || 'zzz';
+
+/* ---------------- Rutas fijas (Parámetros) ----------------
+   Una ruta que sale siempre igual (ej. FRAGUA todos los días, BELCA martes, jueves y sábado) con su camión,
+   chofer y ayudantes. Se coloca sola en los días marcados de la semana actual, desde hoy hasta el sábado.
+   Cada día recuerda qué rutas fijas ya recibió: si la borras de un día, no vuelve a aparecer ese día. */
+const DIAS_FIJA = [[1, 'L'], [2, 'M'], [3, 'M'], [4, 'J'], [5, 'V'], [6, 'S']];
+const fijas = () => all('fijas').sort((a, b) => rutaNombre(a).localeCompare(rutaNombre(b), 'es'));
+function semanaFijas() {
+  let ini = todayISO(); if (dow(ini) === 0) ini = addDays(ini, 1);
+  const fin = addDays(mondayOf(ini), 5), out = [];
+  for (let f = ini; f <= fin; f = addDays(f, 1)) out.push(f);
+  return out;
+}
+const mismaRuta = (a, b) => [...(a.clientes || [])].sort().join('|') === [...(b.clientes || [])].sort().join('|');
+const camionesDe = (fx) => clone(fx.camiones || [{ truck: '', chofer: '', ayudantes: [] }]);
+/** Pone las rutas fijas en los días que faltan. Con `act` (id de una ruta fija recién editada) también
+    actualiza esa ruta en los días de esta semana donde ya estaba. Devuelve cuántos días cambió. */
+function aplicarFijas(act) {
+  const fs = fijas().filter((x) => x.activa !== false);
+  if (!fs.length && !act) return 0;
+  let n = 0;
+  semanaFijas().forEach((f) => {
+    if (isOff(f)) return; const hol = holidayOf(f); if (hol && !hol.medio) return;
+    const d = getDay(f); d.fijas = d.fijas || {}; let cambio = false;
+    fs.forEach((fx) => {
+      const tag = 'F' + fx.id, toca = (fx.dias || []).includes(dow(f));
+      const k = d.rutas.findIndex((r) => (r.origen || []).includes(tag));
+      if (act === fx.id && k >= 0) {
+        if (!toca) { d.rutas.splice(k, 1); delete d.fijas[fx.id]; cambio = true; return; }
+        d.rutas[k] = Object.assign({}, d.rutas[k], { clientes: [...fx.clientes], parrillas: fx.parrillas || '', camiones: camionesDe(fx) }); cambio = true; return;
+      }
+      if (!toca || d.fijas[fx.id]) return;
+      d.fijas[fx.id] = 1; cambio = true;
+      const ya = d.rutas.find((r) => mismaRuta(r, fx));
+      if (ya) { ya.origen = [...new Set([...(ya.origen || []), tag])]; return; }
+      d.rutas.push({ id: uid(), clientes: [...fx.clientes], parrillas: fx.parrillas || '', camiones: camionesDe(fx), origen: [tag] });
+    });
+    if (cambio) { saveDay(d); n++; }
+  });
+  return n;
+}
+let firmaFijas = '';
+function aplicarFijasAuto() {
+  const fs = all('fijas'), firma = todayISO() + '|' + fs.map((x) => x.id + ':' + x._u).join(',');
+  if (firma === firmaFijas) return; firmaFijas = firma;
+  try { if (aplicarFijas()) resumenCentro(); } catch (e) { console.warn('rutas fijas', e); }
+}
+function fijaModal(id) {
+  const fx = id ? get('fijas', id) : null;
+  const r = fx ? clone(fx) : { id: uid(), clientes: [], parrillas: '', camiones: [{ truck: '', chofer: '', ayudantes: [] }], dias: [1, 2, 3, 4, 5, 6], activa: true };
+  modalCtx = { kind: 'ruta', idx: fx ? -1 : null, r, fija: true, nueva: !fx };
+  openPick = null;
+  drawRuta();
+}
+
 /* Editor de ruta */
 function rutaModal(idx) {
   const day = getDay(ui.date);
@@ -1118,13 +1184,15 @@ function drawRuta() {
       ${r.camiones.length > 1 ? `<div class="row"><button class="btn sm danger" data-ract="truck-del" data-ci="${ci}">Quitar camión</button></div>` : ''}
     </div>`;
   }).join('');
-  modal(`<h2>${idx == null ? 'Nueva ruta' : 'Editar ruta'}</h2>
+  const fijaH = modalCtx.fija ? `<div class="field"><span class="flabel">Días que sale</span><div class="chips">${DIAS_FIJA.map(([w, l]) => `<button type="button" class="chip ${(r.dias || []).includes(w) ? 'on' : ''}" data-ract="fdia" data-w="${w}" title="${DIAS[w]}">${l} · ${DIAS[w].slice(0, 3)}</button>`).join('')}<button type="button" class="chip" data-ract="fdia" data-w="todos">Toda la semana</button></div>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" data-ract="factiva" ${r.activa !== false ? 'checked' : ''}> Activa: se coloca sola en la semana actual (desde hoy hasta el sábado)</label></div>` : '';
+  modal(`<h2>${modalCtx.fija ? (modalCtx.nueva ? 'Nueva ruta fija' : 'Editar ruta fija') : idx == null ? 'Nueva ruta' : 'Editar ruta'}</h2>${fijaH}
     <div class="field"><span class="flabel">Clientes de la ruta (puedes unir varios)</span><div class="chips">${cl.map((c) => `<button type="button" class="chip ${r.clientes.includes(c.id) ? 'on' : ''}" data-ract="cli" data-id="${c.id}">${esc(c.nombre)}</button>`).join('')}<button type="button" class="chip" data-ract="cli-new">+ Nuevo cliente</button></div></div>
     ${`<div class="field"><label for="r-parr">Parrillas del pedido ${needParr ? '' : '(opcional)'}</label><input id="r-parr" class="inp" style="max-width:160px" inputmode="numeric" value="${esc(r.parrillas)}" data-rchange="parr"></div>`}
     ${need ? `<div class="hint ${need > r.camiones.length ? 'warn' : ''}">Con la capacidad del camión se necesitan ${need} camión(es).</div>` : ''}
     ${camH}
     <div class="row"><button class="btn sm" data-ract="truck-add">+ Otro camión</button></div>
-    <div class="modal-foot">${idx != null ? '<button class="btn danger left" data-ract="del">Borrar ruta</button>' : ''}<button class="btn" data-close>Cancelar</button><button class="btn dark" data-ract="save">Guardar</button></div>`, modalCtx);
+    <div class="modal-foot">${idx != null ? `<button class="btn danger left" data-ract="del">${modalCtx.fija ? 'Borrar ruta fija' : 'Borrar ruta'}</button>` : ''}<button class="btn" data-close>Cancelar</button><button class="btn dark" data-ract="save">Guardar</button></div>`, modalCtx);
 }
 /* ---------------- Selector en columnas (reemplaza los desplegables) ---------------- */
 let openPick = null;
@@ -1248,6 +1316,17 @@ function rutaAction(act, el) {
   else if (act === 'ayu') { const id = el.dataset.id, c = r.camiones[ci]; c.ayudantes = (c.ayudantes || []).includes(id) ? c.ayudantes.filter((x) => x !== id) : [...(c.ayudantes || []), id]; }
   else if (act === 'truck-add') { r.camiones.push({ truck: '', chofer: '', ayudantes: [] }); openPick = 'rt:' + (r.camiones.length - 1); }
   else if (act === 'truck-del') { r.camiones.splice(ci, 1); openPick = null; }
+  else if (act === 'fdia') { const w = el.dataset.w; r.dias = w === 'todos' ? [1, 2, 3, 4, 5, 6] : ((r.dias || []).includes(+w) ? r.dias.filter((x) => x !== +w) : [...(r.dias || []), +w].sort()); }
+  else if (act === 'factiva') { r.activa = el.checked; }
+  else if (act === 'save' && modalCtx.fija) {
+    if (!r.clientes.length) return toast('Elige al menos un cliente');
+    if (!(r.dias || []).length) return toast('Marca al menos un día');
+    put('fijas', r); const n = r.activa !== false ? aplicarFijas(r.id) : 0;
+    closeModal(); render(); resumenCentro(); toast(n ? `Ruta fija guardada: quedó en ${n} día(s) de esta semana` : 'Ruta fija guardada'); return;
+  } else if (act === 'del' && modalCtx.fija) {
+    confirmBox('¿Borrar esta ruta fija? Los días donde ya se colocó la conservan.', 'Borrar', true).then((ok) => { if (ok) put('fijas', { id: r.id, _d: 1 }); closeModal(); render(); });
+    return;
+  }
   else if (act === 'save') {
     if (!r.clientes.length) return toast('Elige al menos un cliente');
     const day = getDay(ui.date);
@@ -1775,6 +1854,8 @@ document.addEventListener('click', async (ev) => {
     case 'day-clear': if (await confirmBox('¿Borrar rutas, empaques, Z18 y notas de este día?', 'Limpiar', true)) { const d = emptyDay(ui.date); d.abierto = day().abierto; saveDay(d); } render(); break;
     case 'toggle-open': { const d = day(); d.abierto = !d.abierto; saveDay(d); render(); break; }
     case 'ruta-new': rutaModal(null); break;
+    case 'fija-new': fijaModal(null); break;
+    case 'fija-edit': fijaModal(el.dataset.id); break;
     case 'pend-prog': {
       const p = pendientesDe(ui.date).find((x) => x.key === el.dataset.k); if (!p) break;
       rutaModal(null); modalCtx.pend = p;
