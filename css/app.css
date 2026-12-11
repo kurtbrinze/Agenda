@@ -366,3 +366,12 @@ a{color:var(--rz-link,#D1D5DB)}
 .pend:first-of-type{border-top:0}
 .pend-t{flex:1;min-width:0}.pend-t .muted{font-size:12px}
 .pend.ok{opacity:.6}.pend-ok{color:#16a34a;font-weight:700;font-size:12px;white-space:nowrap}
+
+/* Rutas del día en columnas (orden alfabético), a todo lo ancho arriba de empaques y notas */
+.paper.rutas-paper{grid-template-columns:minmax(0,1fr);margin-bottom:14px}
+.paper.rutas-paper > .col:first-child{border-right:0;background-image:none}
+.rutas-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:stretch}
+.rutas-grid .ruta-wrap,.rutas-grid .card.ruta{height:100%}
+@media (max-width:1400px){.rutas-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1000px){.rutas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.rutas-grid{grid-template-columns:minmax(0,1fr)}}
