@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.37';
+const VERSION = 'V.2026.38';
 const CHANGELOG = [
+  ['V.2026.38', '2026-12-12', 'Día: rutas en 2 columnas en el orden que tú les des (flechas y botón A–Z), con empaques y notas debajo; a la derecha traslados Z18, ausencias, reuniones y acciones del día.'],
   ['V.2026.37', '2026-12-11', 'Rutas del día en columnas (3 o 4) y en orden alfabético. Parámetros › Rutas fijas: una ruta con camión, chofer y ayudantes que se coloca sola en los días marcados de la semana actual.'],
   ['V.2026.36', '2026-12-08', 'Ausencias: botón para compartir la gráfica (línea de tiempo de 6 semanas) como imagen por WhatsApp; si el equipo no puede compartir, se descarga.'],
   ['V.2026.35', '2026-12-08', 'Consultas › Reporte de ausencias: configurable (filas y columnas por colaborador, motivo, mes, rol o área; en días o veces; filtros de motivos, rol, área y colaborador; días hábiles) y exportable a Excel con su detalle.'],
@@ -585,7 +586,7 @@ function viewDay() {
   });
 
   // Rutas
-  const rutas = day.rutas.map((r, i) => [r, i]).sort((a, b) => rutaNombre(a[0]).localeCompare(rutaNombre(b[0]), 'es')).map(([r, i]) => {
+  const rutas = day.rutas.map((r, i) => {
     const bad = r.camiones.some((c) => absIds.has(c.chofer) || (c.ayudantes || []).some((a) => absIds.has(a)));
     const need = trucksNeeded(r);
     const tags = [];
@@ -601,7 +602,7 @@ function viewDay() {
     return `<div class="ruta-wrap"><button class="card ruta ${bad ? 'conflict' : ''}" data-act="ruta-edit" data-i="${i}">
       <div class="top"><b>${esc(r.clientes.map(cname).join(' + ') || 'Ruta sin cliente')}</b>${tags.map((t) => `<span class="tag">${t}</span>`).join('')}</div>
       ${lines}${need && need > r.camiones.length ? `<div class="hint warn">Por capacidad se necesitan ${need} camiones</div>` : ''}</button>
-      </div>`;
+      ${movBtns('ruta', i, day.rutas.length)}</div>`;
   }).join('');
 
   const prods = products();
@@ -628,13 +629,13 @@ function viewDay() {
   const abs = absencesOn(iso).sort((a, b) => Object.keys(TIPOS).indexOf(a.tipo) - Object.keys(TIPOS).indexOf(b.tipo));
   const absH = abs.map((a) => `<button class="abs t-${a.tipo}" data-act="abs-edit" data-id="${a.id}"><span class="dot bg-${a.tipo}"></span><span><b>${esc(pname(a.personId))}</b> · ${TIPOS[a.tipo].label}${a.motivo ? ' · ' + esc(a.motivo) : (a.tipo === 'falta' ? ' · sin reportarse' : '')} · ${fmtRange(a.desde, a.hasta)}${a.tipo === 'vacaciones' ? (a.estado === 'solicitada' ? ' <span class="muted">(solicitadas, aprox.)</span>' : ' <span class="t-permiso">(confirmadas RRHH)</span>') : ''}${a.comunicado ? ' <span class="muted small">· enviado</span>' : ''}</span></button>`).join('');
 
-  h += `<div class="paper rutas-paper"><div class="col">
-      <section class="sec"><div class="sec-h"><h2>Rutas</h2><button class="btn sm" data-act="ruta-new">+ Ruta</button></div>
+  /* Izquierda: rutas (2 columnas, en el orden que tú les des) y debajo empaques y notas.
+     Derecha: traslados Z18, ausencias, reuniones y acciones del día. */
+  h += `<div class="paper">
+    <div class="col">
+      <section class="sec"><div class="sec-h"><h2>Rutas</h2><div class="row" style="margin:0;gap:6px">${day.rutas.length > 1 ? '<button class="btn sm" data-act="ruta-az" title="Ordenar las rutas de este día por nombre (después las puedes mover con las flechas)">A–Z</button>' : ''}<button class="btn sm" data-act="ruta-new">+ Ruta</button></div></div>
         ${pendHtml(day)}
         ${rutas ? '<div class="rutas-grid">' + rutas + '</div>' : '<div class="empty">Sin rutas. Usa “Copiar del ' + DIAS[dow(prevSame)].toLowerCase() + ' ' + parse(prevSame).getDate() + '” o agrega una ruta.</div>'}</section>
-    </div></div>
-    <div class="paper">
-    <div class="col">
       <section class="sec"><div class="sec-h"><h2>Empaques</h2><button class="btn sm" data-act="emp-add">+ Producto</button></div>
         ${emp || '<div class="empty">Sin empaques registrados.</div>'}</section>
       <section class="sec"><div class="sec-h"><h2>Notas importantes</h2></div>
@@ -643,8 +644,6 @@ function viewDay() {
         <div class="row"><button class="btn" data-act="nota-add">Agregar nota</button></div></section>
     </div>
     <div class="col">
-      <section class="sec"><div class="sec-h"><h2>Reuniones</h2><button class="btn sm" data-act="mtg-new">+ Reunión</button></div>
-        ${meetingsOn(iso).map(meetingCard).join('') || '<div class="empty">Sin reuniones.</div>'}</section>
       <section class="sec"><div class="sec-h"><h2>Z18 · traslados Z2 ↔ Z18</h2></div>
         ${z18 ? `<div class="z18grid">${z18}</div>` : '<div class="empty">Marca camiones con uso “Z18” en Parámetros.</div>'}
         <div class="sec-h"><span class="flabel">APOYO</span><button class="btn sm" data-act="apo-add">+ Apoyo</button></div>
@@ -653,6 +652,8 @@ function viewDay() {
         ${absH || '<div class="empty">Nadie ausente.</div>'}
         <div class="abs-btns">${tiposActivos().map(([k, t]) => `<button class="btn sm b-${k}" data-act="abs-new" data-tipo="${k}">+ ${esc(t.label)}</button>`).join('')}
         </div></section>
+      <section class="sec"><div class="sec-h"><h2>Reuniones</h2><button class="btn sm" data-act="mtg-new">+ Reunión</button></div>
+        ${meetingsOn(iso).map(meetingCard).join('') || '<div class="empty">Sin reuniones.</div>'}</section>
       <section class="sec"><div class="sec-h"><h2>Día</h2></div>
         <div class="row">
           <button class="btn sm" data-act="copy-from" data-from="${prevOperating(iso)}">Copiar de ${fmtShort(prevOperating(iso))}</button>
@@ -1855,6 +1856,7 @@ document.addEventListener('click', async (ev) => {
     case 'toggle-open': { const d = day(); d.abierto = !d.abierto; saveDay(d); render(); break; }
     case 'ruta-new': rutaModal(null); break;
     case 'fija-new': fijaModal(null); break;
+    case 'ruta-az': { const d = getDay(ui.date); d.rutas.sort((x, y) => rutaNombre(x).localeCompare(rutaNombre(y), 'es')); saveDay(d); render(); resumenCentro(); toast('Rutas ordenadas de la A a la Z'); break; }
     case 'fija-edit': fijaModal(el.dataset.id); break;
     case 'pend-prog': {
       const p = pendientesDe(ui.date).find((x) => x.key === el.dataset.k); if (!p) break;
