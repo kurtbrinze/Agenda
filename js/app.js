@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.38';
+const VERSION = 'V.2026.39';
 const CHANGELOG = [
+  ['V.2026.39', '2026-12-12', 'Editar ruta: botones de clientes en columnas (4 en PC, 3 en celular) con orden a tu gusto (botón «Ordenar»); el orden se sincroniza entre equipos.'],
   ['V.2026.38', '2026-12-12', 'Día: rutas en 2 columnas en el orden que tú les des (flechas y botón A–Z), con empaques y notas debajo; a la derecha traslados Z18, ausencias, reuniones y acciones del día.'],
   ['V.2026.37', '2026-12-11', 'Rutas del día en columnas (3 o 4) y en orden alfabético. Parámetros › Rutas fijas: una ruta con camión, chofer y ayudantes que se coloca sola en los días marcados de la semana actual.'],
   ['V.2026.36', '2026-12-08', 'Ausencias: botón para compartir la gráfica (línea de tiempo de 6 semanas) como imagen por WhatsApp; si el equipo no puede compartir, se descarga.'],
@@ -234,6 +235,17 @@ const Z18_ORDEN = ['GMC', 'AXEL', 'GRANDE'];
 const z18Rank = (t) => { const i = Z18_ORDEN.indexOf(String(t.nombre || '').toUpperCase()); return i < 0 ? 99 : i; };
 const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const clients = () => all('clients').filter((c) => c.activo !== false).sort(byName);
+/* Orden a gusto de los botones de clientes (campo «orden» del cliente: se sincroniza, vale en PC, tablet y celular).
+   Sin orden: al final, por nombre. */
+const byOrden = (a, b) => (a.orden ?? 1e9) - (b.orden ?? 1e9) || byName(a, b);
+const clientsOrd = () => clients().sort(byOrden);
+function moverCliente(id, paso) {
+  const l = clientsOrd(); const i = l.findIndex((c) => c.id === id), j = i + paso;
+  if (i < 0 || j < 0 || j >= l.length) return;
+  [l[i], l[j]] = [l[j], l[i]];
+  l.forEach((c, k) => { if (c.orden !== k + 1) { const n = Object.assign({}, c, { orden: k + 1 }); put('clients', n, false); } });
+  persist(true);
+}
 const products = () => all('products').sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99) || byName(a, b));
 const pname = (id) => (get('people', id) || {}).nombre || '—';
 const tname = (id) => (get('trucks', id) || {}).nombre || '—';
@@ -995,7 +1007,7 @@ function viewParams() {
       <div class="pgrid" id="people-grid">${list.map((p) => { const a = absencesOn(todayISO()).find((x) => x.personId === p.id && absT.has(p.id)); return `<button class="pcard ${p.activo === false ? 'inactive' : ''}" data-act="person-edit" data-id="${p.id}" data-s="${esc(norm([p.nombre, p.tarjeta, p.puesto, roleLabel(p), p.area].join(' ')))}"><div class="row" style="justify-content:space-between;width:100%"><b>${esc(p.nombre)}</b>${a ? `<span class="pill t-${a.tipo}">${TIPOS[a.tipo].label}</span>` : ''}</div><span class="role ${p.rol}">${esc(roleLabel(p))}</span><span class="small muted">${p.tarjeta ? 'Tarjeta ' + esc(p.tarjeta) : 'Sin tarjeta'}${p.rol !== 'otro' && p.puesto && p.puesto !== ROLES[p.rol] ? ' · ' + esc(p.puesto) : ''}${p.area ? ' · ' + esc(p.area) : ''}</span>${!isAyud(p) && puedeRuta(p) ? '<span class="small" style="color:var(--rz-tx2,#9CA3AF)">Se le puede asignar ruta</span>' : isAyud(p) && !puedeRuta(p) ? '<span class="small" style="color:var(--rz-tx2,#9CA3AF)">No sale a ruta</span>' : ''}${isChofer(p) && (p.ayudantesFijos || []).length ? `<span class="small" style="color:var(--rz-tx2,#9CA3AF)">Ayudante fijo: ${esc(p.ayudantesFijos.map(pname).join(', '))}</span>` : ''}</button>`; }).join('')}</div><div class="empty hidden" data-noresult="people">Sin coincidencias. Revisa la ortografía o búscalo por número de tarjeta.</div>`;
   } else if (t === 'clientes') {
     body = `<div class="sec-h"><h2>Clientes</h2><button class="btn sm dark" data-act="client-new">+ Cliente</button></div>
-      <div class="tbl-wrap"><table class="tbl"><tr><th>Cliente</th><th>Registra parrillas</th><th>Estado</th></tr>${all('clients').sort(byName).map((c) => `<tr class="click" data-act="client-edit" data-id="${c.id}"><td><b>${esc(c.nombre)}</b></td><td>${c.usaParrillas ? 'Sí' : '—'}</td><td>${c.activo === false ? 'Inactivo' : 'Activo'}</td></tr>`).join('')}</table></div>`;
+      <div class="tbl-wrap"><table class="tbl"><tr><th>Cliente</th><th>Registra parrillas</th><th>Estado</th></tr>${all('clients').sort(byOrden).map((c) => `<tr class="click" data-act="client-edit" data-id="${c.id}"><td><b>${esc(c.nombre)}</b></td><td>${c.usaParrillas ? 'Sí' : '—'}</td><td>${c.activo === false ? 'Inactivo' : 'Activo'}</td></tr>`).join('')}</table></div>`;
   } else if (t === 'fijas') {
     const sem = semanaFijas();
     body = `<div class="sec-h"><h2>Rutas fijas</h2><button class="btn sm dark" data-act="fija-new">+ Ruta fija</button></div>
@@ -1164,7 +1176,7 @@ function rutaModal(idx) {
 function drawRuta() {
   const { r, idx } = modalCtx;
   const abs = absentIds(ui.date);
-  const cl = clients();
+  const cl = clientsOrd();
   const needParr = r.clientes.some((c) => (get('clients', c) || {}).usaParrillas) || r.parrillas;
   const need = trucksNeeded(r);
   const choferes = activePeople().filter(isChofer);
@@ -1188,7 +1200,10 @@ function drawRuta() {
   const fijaH = modalCtx.fija ? `<div class="field"><span class="flabel">Días que sale</span><div class="chips">${DIAS_FIJA.map(([w, l]) => `<button type="button" class="chip ${(r.dias || []).includes(w) ? 'on' : ''}" data-ract="fdia" data-w="${w}" title="${DIAS[w]}">${l} · ${DIAS[w].slice(0, 3)}</button>`).join('')}<button type="button" class="chip" data-ract="fdia" data-w="todos">Toda la semana</button></div>
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-ract="factiva" ${r.activa !== false ? 'checked' : ''}> Activa: se coloca sola en la semana actual (desde hoy hasta el sábado)</label></div>` : '';
   modal(`<h2>${modalCtx.fija ? (modalCtx.nueva ? 'Nueva ruta fija' : 'Editar ruta fija') : idx == null ? 'Nueva ruta' : 'Editar ruta'}</h2>${fijaH}
-    <div class="field"><span class="flabel">Clientes de la ruta (puedes unir varios)</span><div class="chips">${cl.map((c) => `<button type="button" class="chip ${r.clientes.includes(c.id) ? 'on' : ''}" data-ract="cli" data-id="${c.id}">${esc(c.nombre)}</button>`).join('')}<button type="button" class="chip" data-ract="cli-new">+ Nuevo cliente</button></div></div>
+    <div class="field"><div class="cli-h"><span class="flabel">${modalCtx.ordenando ? 'Ordena los botones con ‹ › (se guarda para todos los equipos)' : 'Clientes de la ruta (puedes unir varios)'}</span><button type="button" class="btn sm" data-ract="cli-ord">${modalCtx.ordenando ? 'Listo' : 'Ordenar'}</button></div>
+      <div class="chips cli-grid${modalCtx.ordenando ? ' ord' : ''}">${modalCtx.ordenando
+        ? cl.map((c, k) => `<div class="chip cli-mv"><button type="button" class="mv" data-ract="cli-mv" data-id="${c.id}" data-paso="-1" ${k ? '' : 'disabled'} aria-label="Antes">‹</button><span class="nm">${esc(c.nombre)}</span><button type="button" class="mv" data-ract="cli-mv" data-id="${c.id}" data-paso="1" ${k < cl.length - 1 ? '' : 'disabled'} aria-label="Después">›</button></div>`).join('')
+        : cl.map((c) => `<button type="button" class="chip ${r.clientes.includes(c.id) ? 'on' : ''}" data-ract="cli" data-id="${c.id}"><span class="nm">${esc(c.nombre)}</span></button>`).join('') + '<button type="button" class="chip" data-ract="cli-new">+ Nuevo cliente</button>'}</div></div>
     ${`<div class="field"><label for="r-parr">Parrillas del pedido ${needParr ? '' : '(opcional)'}</label><input id="r-parr" class="inp" style="max-width:160px" inputmode="numeric" value="${esc(r.parrillas)}" data-rchange="parr"></div>`}
     ${need ? `<div class="hint ${need > r.camiones.length ? 'warn' : ''}">Con la capacidad del camión se necesitan ${need} camión(es).</div>` : ''}
     ${camH}
@@ -1312,8 +1327,10 @@ function assignedElsewhere(idx) {
 function rutaAction(act, el) {
   const { r } = modalCtx;
   const ci = +el.dataset.ci;
-  if (act === 'cli') { const id = el.dataset.id; r.clientes = r.clientes.includes(id) ? r.clientes.filter((x) => x !== id) : [...r.clientes, id]; }
-  else if (act === 'cli-new') { const n = prompt('Nombre del nuevo cliente'); if (n && n.trim()) { const c = { id: uid(), nombre: n.trim().toUpperCase(), usaParrillas: false, activo: true }; put('clients', c); r.clientes.push(c.id); } }
+  if (act === 'cli-ord') { modalCtx.ordenando = !modalCtx.ordenando; }
+  else if (act === 'cli-mv') { moverCliente(el.dataset.id, +el.dataset.paso); }
+  else if (act === 'cli') { const id = el.dataset.id; r.clientes = r.clientes.includes(id) ? r.clientes.filter((x) => x !== id) : [...r.clientes, id]; }
+  else if (act === 'cli-new') { const n = prompt('Nombre del nuevo cliente'); if (n && n.trim()) { const c = { id: uid(), nombre: n.trim().toUpperCase(), usaParrillas: false, activo: true, orden: clients().reduce((m, x) => Math.max(m, x.orden || 0), 0) + 1 }; put('clients', c); r.clientes.push(c.id); } }
   else if (act === 'ayu') { const id = el.dataset.id, c = r.camiones[ci]; c.ayudantes = (c.ayudantes || []).includes(id) ? c.ayudantes.filter((x) => x !== id) : [...(c.ayudantes || []), id]; }
   else if (act === 'truck-add') { r.camiones.push({ truck: '', chofer: '', ayudantes: [] }); openPick = 'rt:' + (r.camiones.length - 1); }
   else if (act === 'truck-del') { r.camiones.splice(ci, 1); openPick = null; }
