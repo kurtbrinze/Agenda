@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.40';
+const VERSION = 'V.2026.41';
 const CHANGELOG = [
+  ['V.2026.41', '2026-12-12', 'Listas desplegables (camión, chofer, ayudantes, empaques, apoyo Z18) sin saltos: el selector se queda en su lugar al elegir, y la lista de ayudantes conserva su posición y lo buscado.'],
   ['V.2026.40', '2026-12-12', 'Ruta fija: el texto de «Activa» ya no se encima con los días. El Centro de Control muestra la versión correcta.'],
   ['V.2026.39', '2026-12-12', 'Editar ruta: botones de clientes en columnas (4 en PC, 3 en celular) con orden a tu gusto (botón «Ordenar»); el orden se sincroniza entre equipos.'],
   ['V.2026.38', '2026-12-12', 'Día: rutas en 2 columnas en el orden que tú les des (flechas y botón A–Z), con empaques y notas debajo; a la derecha traslados Z18, ausencias, reuniones y acciones del día.'],
@@ -1095,10 +1096,11 @@ function openMoreMenu() {
 /* ---------------- Modales ---------------- */
 let modalCtx = null;
 function modal(html, ctx = null) {
-  const prev = $('#modal-root .modal'), keep = prev && ctx && modalCtx === ctx ? prev.scrollTop : 0;
+  const prev = $('#modal-root .modal'), mismo = !!(prev && ctx && modalCtx === ctx), keep = mismo ? prev.scrollTop : 0;
   modalCtx = ctx;
   $('#modal-root').innerHTML = `<div class="modal-bg" data-bg><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
-  if (keep) { $('#modal-root .modal').scrollTop = keep; return; }
+  /* Al redibujar el mismo modal no se mueve el foco ni el scroll (antes, arriba del todo, saltaba al primer campo). */
+  if (mismo) { $('#modal-root .modal').scrollTop = keep; return; }
   const f = $('#modal-root .modal input:not([type=hidden]):not([type=checkbox]), #modal-root .modal select');
   if (f && window.matchMedia('(min-width: 900px)').matches) f.focus();
 }
@@ -1246,11 +1248,36 @@ function picker(key, o) {
     ${o.multi ? `<div class="row" style="justify-content:space-between"><span class="small muted">${selIds.length} seleccionado(s)</span><button type="button" class="btn sm dark" data-pk="${key}">Listo</button></div>` : ''}
   </div>`;
 }
-function redraw() {
+/* Redibuja sin saltos: el selector que se tocó queda en el mismo lugar de la pantalla (aunque su lista se
+   cierre o se abra), y una lista que sigue abierta conserva su scroll y lo escrito en «Buscar». */
+function redraw(key) {
   const k = modalCtx && modalCtx.kind;
   const fn = { ruta: drawRuta, abs: drawAbs, truck: drawTruck }[k];
+  const sel = key != null ? `[data-pk="${CSS.escape(key)}"].pk-btn` : null;
+  const b0 = sel && document.querySelector(sel);
+  const top0 = b0 ? b0.getBoundingClientRect().top : null;
+  const box0 = b0 && b0.closest('.modal');
+  const lst0 = document.querySelector('.pk-panel .pk-list'), lstTop = lst0 ? lst0.scrollTop : 0;
+  const q0 = document.querySelector('.pk-panel [data-pksearch]'), qv = q0 ? q0.value : '';
+  const abiertoAntes = lst0 && lst0.closest('.pk-panel') && lst0.closest('.pk-panel').previousElementSibling;
+  const keyAntes = abiertoAntes && abiertoAntes.dataset ? abiertoAntes.dataset.pk : null;
+  const winY = window.scrollY;
   if (fn) fn(); else render();
+  if (!fn) window.scrollTo(0, winY);
+  if (top0 != null) {
+    const b1 = document.querySelector(sel);
+    if (b1) {
+      const d = b1.getBoundingClientRect().top - top0;
+      if (Math.abs(d) > 0.5) { const box = box0 ? document.querySelector('#modal-root .modal') : null; if (box) box.scrollTop += d; else window.scrollBy(0, d); }
+    }
+  }
   const ip = document.querySelector('.pk-panel [data-pksearch]');
+  const lst1 = document.querySelector('.pk-panel .pk-list');
+  const btn1 = lst1 && lst1.closest('.pk-panel').previousElementSibling;
+  if (lst1 && keyAntes && btn1 && btn1.dataset.pk === keyAntes) {
+    if (ip && qv) { ip.value = qv; ip.dispatchEvent(new Event('input', { bubbles: true })); }
+    lst1.scrollTop = lstTop;
+  }
   if (ip && window.matchMedia('(min-width: 900px)').matches) ip.focus({ preventScroll: true });
 }
 function onPick(key, id) {
@@ -1270,7 +1297,7 @@ function onPick(key, id) {
     if (k === 'dc') d.z18.apoyo[i].chofer = id;
     saveDay(d); openPick = null;
   }
-  redraw();
+  redraw(key);
 }
 
 /* Al elegir chofer: si el camión no tiene ayudantes (o tiene los fijos del chofer anterior), se ponen los
@@ -1845,7 +1872,7 @@ document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-yact],[data-pk],[data-pkset],[data-nav],[data-act],[data-close],[data-cf],[data-ract],[data-aact],[data-tact],[data-sact],[data-wact],[data-mact],[data-bg]');
   if (!el) return;
   if (el.tagName === 'A' && el.getAttribute('href') === '#') ev.preventDefault();
-  if (el.dataset.pk != null) { openPick = openPick === el.dataset.pk ? null : el.dataset.pk; return redraw(); }
+  if (el.dataset.pk != null) { const k = el.dataset.pk; openPick = openPick === k ? null : k; return redraw(k); }
   if (el.dataset.pkset != null) return onPick(el.dataset.pkset, el.dataset.id);
   if (el.hasAttribute('data-bg')) { if (ev.target === el) { if (modalCtx && modalCtx.confirm) { modalCtx.confirm(false); } closeModal(); } return; }
   if (el.dataset.cf != null) { const cb = modalCtx && modalCtx.confirm; closeModal(); cb && cb(el.dataset.cf === '1'); return; }
@@ -1978,7 +2005,7 @@ document.addEventListener('change', (ev) => {
   }
 });
 document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && openPick) { openPick = null; redraw(); return; }
+  if (ev.key === 'Escape' && openPick) { const k = openPick; openPick = null; redraw(k); return; }
   if (ev.key === 'Escape' && $('#modal-root').innerHTML) { if (modalCtx && modalCtx.confirm) modalCtx.confirm(false); closeModal(); }
   if (ev.key === 'Enter' && ev.target.dataset && ev.target.dataset.change === 'q-text') { ui.q.text = ev.target.value; render(); }
 });
