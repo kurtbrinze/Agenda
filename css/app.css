@@ -209,6 +209,8 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .tbl tr.off td{color:var(--rz-tx3,#6B7280)}
 .chk{display:inline-flex;align-items:center;justify-content:center;width:44px;height:34px;cursor:pointer}
 .chk input{width:20px;height:20px;accent-color:var(--rz-tx,#F3F4F6);cursor:pointer}
+.chk-l{display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-size:13px;line-height:1.35;color:var(--brown);cursor:pointer;width:100%}
+.chk-l input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--rz-tx,#F3F4F6);cursor:pointer}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
 .tab{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--btnline);background:var(--btn);font-size:13px;font-weight:600;cursor:pointer}
