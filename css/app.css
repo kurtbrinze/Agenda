@@ -231,6 +231,15 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .field > label,.flabel{font-size:12px;font-weight:600;color:var(--muted)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+.cli-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.cli-h .flabel{margin:0}
+.chips.cli-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.chips.cli-grid.ord{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cli-grid .chip{justify-content:center;min-width:0;padding:4px 8px;text-align:center;line-height:1.15}
+.cli-grid .chip .nm{white-space:normal;overflow-wrap:anywhere}
+.cli-grid .chip.cli-mv{justify-content:space-between;cursor:default;padding:0 2px;gap:2px}
+.cli-mv .mv{border:0;background:none;color:inherit;font-size:20px;line-height:1;width:26px;height:32px;cursor:pointer;border-radius:14px;flex:none}
+.cli-mv .mv:disabled{opacity:.25;cursor:default}.cli-mv .mv:not(:disabled):hover{background:var(--btnline)}
+@media (max-width:560px){.chips.cli-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.chips.cli-grid.ord{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border-radius:17px;font-size:13px;border:1px solid var(--btnline);background:var(--card);color:var(--brown);cursor:pointer}
 .chip.on{background:var(--navy);color:var(--cream);border-color:var(--navy)}
 .chip.off{color:var(--red);border-color:var(--rz-crit-borde,rgba(220,38,38,.3))}
