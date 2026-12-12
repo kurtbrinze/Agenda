@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.39';
+const VERSION = 'V.2026.40';
 const CHANGELOG = [
+  ['V.2026.40', '2026-12-12', 'Ruta fija: el texto de «Activa» ya no se encima con los días. El Centro de Control muestra la versión correcta.'],
   ['V.2026.39', '2026-12-12', 'Editar ruta: botones de clientes en columnas (4 en PC, 3 en celular) con orden a tu gusto (botón «Ordenar»); el orden se sincroniza entre equipos.'],
   ['V.2026.38', '2026-12-12', 'Día: rutas en 2 columnas en el orden que tú les des (flechas y botón A–Z), con empaques y notas debajo; a la derecha traslados Z18, ausencias, reuniones y acciones del día.'],
   ['V.2026.37', '2026-12-11', 'Rutas del día en columnas (3 o 4) y en orden alfabético. Parámetros › Rutas fijas: una ruta con camión, chofer y ayudantes que se coloca sola en los días marcados de la semana actual.'],
@@ -1198,7 +1199,7 @@ function drawRuta() {
     </div>`;
   }).join('');
   const fijaH = modalCtx.fija ? `<div class="field"><span class="flabel">Días que sale</span><div class="chips">${DIAS_FIJA.map(([w, l]) => `<button type="button" class="chip ${(r.dias || []).includes(w) ? 'on' : ''}" data-ract="fdia" data-w="${w}" title="${DIAS[w]}">${l} · ${DIAS[w].slice(0, 3)}</button>`).join('')}<button type="button" class="chip" data-ract="fdia" data-w="todos">Toda la semana</button></div>
-      <label class="chk" style="margin-top:6px"><input type="checkbox" data-ract="factiva" ${r.activa !== false ? 'checked' : ''}> Activa: se coloca sola en la semana actual (desde hoy hasta el sábado)</label></div>` : '';
+      <label class="chk-l"><input type="checkbox" data-ract="factiva" ${r.activa !== false ? 'checked' : ''}> Activa: se coloca sola en la semana actual (desde hoy hasta el sábado)</label></div>` : '';
   modal(`<h2>${modalCtx.fija ? (modalCtx.nueva ? 'Nueva ruta fija' : 'Editar ruta fija') : idx == null ? 'Nueva ruta' : 'Editar ruta'}</h2>${fijaH}
     <div class="field"><div class="cli-h"><span class="flabel">${modalCtx.ordenando ? 'Ordena los botones con ‹ › (se guarda para todos los equipos)' : 'Clientes de la ruta (puedes unir varios)'}</span><button type="button" class="btn sm" data-ract="cli-ord">${modalCtx.ordenando ? 'Listo' : 'Ordenar'}</button></div>
       <div class="chips cli-grid${modalCtx.ordenando ? ' ord' : ''}">${modalCtx.ordenando
@@ -2155,4 +2156,10 @@ function start() {
 }
 window.__agenda = { wmWeek, mergeCols, people, get, put, pname, simpleModal, rutaModal, onPick, get S() { return S; }, get ctx() { return modalCtx; } };
 start();
+/* La versión que ve el Centro de Control sale de VERSION (no de un número escrito aparte en index.html). */
+(function () {
+  const m = () => { try { if (parent !== window) parent.postMessage({ tipo: 'cc:version', version: VERSION }, '*'); } catch (_) {} };
+  addEventListener('message', (e) => { if (e.data && (e.data.tipo === 'cc:pedirVersion' || e.data.tipo === 'cc:mostrar')) setTimeout(m, 0); });
+  m();
+})();
 })();
