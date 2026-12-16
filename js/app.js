@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.41';
+const VERSION = 'V.2026.42';
 const CHANGELOG = [
+  ['V.2026.42', '2026-12-16', 'Z18: total de parrillas a trasladar según los viajes programados (GMC, AXEL, GRANDE y apoyo), con las parrillas por viaje de la tabla de traslados de Control Producción.'],
   ['V.2026.41', '2026-12-12', 'Listas desplegables (camión, chofer, ayudantes, empaques, apoyo Z18) sin saltos: el selector se queda en su lugar al elegir, y la lista de ayudantes conserva su posición y lo buscado.'],
   ['V.2026.40', '2026-12-12', 'Ruta fija: el texto de «Activa» ya no se encima con los días. El Centro de Control muestra la versión correcta.'],
   ['V.2026.39', '2026-12-12', 'Editar ruta: botones de clientes en columnas (4 en PC, 3 en celular) con orden a tu gusto (botón «Ordenar»); el orden se sincroniza entre equipos.'],
@@ -234,6 +235,31 @@ const byCapacity = (a, b) => (+b.capacidad || 0) - (+a.capacidad || 0) || String
 const trucks = () => all('trucks').sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true }));
 const truckOn = (t) => t.activo !== false;
 const Z18_ORDEN = ['GMC', 'AXEL', 'GRANDE'];
+/* Parrillas por viaje Z18 ↔ Z2: la tabla de camiones de traslado de Control Producción (Parámetros ›
+   Traslados): total del camión menos el arrastre. Si este equipo no la tiene, los valores de esa tabla. */
+const TRAS_DEF = [{ id: 'GMC', total: 312, arrastre: 21 }, { id: 'AXEL', total: 327, arrastre: 21 }, { id: 'Grande', total: 475, arrastre: 30 }, { id: '304', total: 306, arrastre: 21 }, { id: '5', total: 261, arrastre: 18 }, { id: '7', total: 238, arrastre: 16 }];
+function trasCamiones() {
+  let cfg = null; try { cfg = (JSON.parse(localStorage.getItem('panprod_params') || 'null') || {}).traslado; } catch (e) {}
+  const cams = cfg && Array.isArray(cfg.camiones) && cfg.camiones.length ? cfg.camiones : TRAS_DEF, arr = !cfg || cfg.arrastre !== false;
+  const m = new Map(); cams.forEach((c) => m.set(String(c.id).trim().toUpperCase(), Math.max(0, (+c.total || 0) - (arr ? (+c.arrastre || 0) : 0))));
+  return { m, deProd: !!cfg };
+}
+function parrViaje(truckId, T) {
+  const t = get('trucks', truckId) || {};
+  for (const k of [t.nombre, t.placa, t.matricula, t.codigo]) { if (k && T.m.has(String(k).trim().toUpperCase())) return { cap: T.m.get(String(k).trim().toUpperCase()), de: 'prod' }; }
+  const c = +(t.capacidad || t.parrillas || 0); return c ? { cap: c, de: 'agenda' } : { cap: 0, de: '' };
+}
+function z18TotalHtml(day) {
+  const T = trasCamiones(), filas = [];
+  Object.entries(day.z18.viajes || {}).forEach(([id, v]) => { if (+v > 0) filas.push({ id, v: +v }); });
+  (day.z18.apoyo || []).forEach((a) => { if (a.truck && +a.viajes > 0) filas.push({ id: a.truck, v: +a.viajes, apoyo: true }); });
+  if (!filas.length) return '';
+  let tot = 0, falta = false;
+  const li = filas.map((f) => { const p = parrViaje(f.id, T), x = f.v * p.cap; tot += x; if (!p.cap) falta = true;
+    return `<tr><td>${esc(tname(f.id))}${f.apoyo ? ' <span class="muted">· apoyo</span>' : ''}</td><td class="r">${f.v}</td><td class="r">${p.cap ? p.cap + (p.de === 'agenda' ? '*' : '') : '<span class="muted">—</span>'}</td><td class="r"><b>${p.cap ? x.toLocaleString('es-GT') : '—'}</b></td></tr>`; }).join('');
+  return `<div class="z18tot"><table class="tbl"><tr><th>Camión</th><th class="r">Viajes</th><th class="r">Parr./viaje</th><th class="r">Parrillas</th></tr>${li}<tr class="tot"><td><b>Total a trasladar</b></td><td class="r"><b>${filas.reduce((a, f) => a + f.v, 0)}</b></td><td></td><td class="r"><b>${tot.toLocaleString('es-GT')}</b></td></tr></table>
+    <div class="muted" style="font-size:11px;margin-top:4px">Parrillas por viaje de la tabla de traslados de Control Producción (total − arrastre)${T.deProd ? '' : ', valores de la tabla base'}.${filas.some((f) => parrViaje(f.id, T).de === 'agenda') ? ' * capacidad del camión en la Agenda (no está en esa tabla).' : ''}${falta ? ' — sin capacidad: no suma.' : ''}</div></div>`;
+}
 const z18Rank = (t) => { const i = Z18_ORDEN.indexOf(String(t.nombre || '').toUpperCase()); return i < 0 ? 99 : i; };
 const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const clients = () => all('clients').filter((c) => c.activo !== false).sort(byName);
@@ -661,7 +687,8 @@ function viewDay() {
       <section class="sec"><div class="sec-h"><h2>Z18 · traslados Z2 ↔ Z18</h2></div>
         ${z18 ? `<div class="z18grid">${z18}</div>` : '<div class="empty">Marca camiones con uso “Z18” en Parámetros.</div>'}
         <div class="sec-h"><span class="flabel">APOYO</span><button class="btn sm" data-act="apo-add">+ Apoyo</button></div>
-        ${apo || '<div class="empty">Sin apoyo.</div>'}</section>
+        ${apo || '<div class="empty">Sin apoyo.</div>'}
+        <div id="z18tot">${z18TotalHtml(day)}</div></section>
       <section class="sec"><div class="sec-h"><h2>Faltas · Permisos · Vacaciones</h2></div>
         ${absH || '<div class="empty">Nadie ausente.</div>'}
         <div class="abs-btns">${tiposActivos().map(([k, t]) => `<button class="btn sm b-${k}" data-act="abs-new" data-tipo="${k}">+ ${esc(t.label)}</button>`).join('')}
@@ -1990,10 +2017,10 @@ document.addEventListener('change', (ev) => {
     case 'day-pick': if (el.value) { ui.date = el.value; render(); } break;
     case 'emp-prod': d.empaques[i].prod = el.value; saveDay(d); break;
     case 'emp-cant': d.empaques[i].cant = el.value.trim(); saveDay(d); break;
-    case 'z18-v': d.z18.viajes[el.dataset.t] = el.value === '' ? '' : +el.value; saveDay(d); break;
+    case 'z18-v': d.z18.viajes[el.dataset.t] = el.value === '' ? '' : +el.value; saveDay(d); { const z = $('#z18tot'); if (z) z.innerHTML = z18TotalHtml(d); } break;
     case 'apo-truck': d.z18.apoyo[i].truck = el.value; { const t = get('trucks', el.value); if (t && t.choferModo !== 'varios' && t.chofer && !d.z18.apoyo[i].chofer) d.z18.apoyo[i].chofer = t.chofer; } saveDay(d); render(); break;
     case 'apo-chofer': d.z18.apoyo[i].chofer = el.value; saveDay(d); render(); break;
-    case 'apo-v': d.z18.apoyo[i].viajes = el.value === '' ? '' : +el.value; saveDay(d); break;
+    case 'apo-v': d.z18.apoyo[i].viajes = el.value === '' ? '' : +el.value; saveDay(d); { const z = $('#z18tot'); if (z) z.innerHTML = z18TotalHtml(d); } break;
     case 'q-person': ui.q.person = el.value; render(); break;
     case 'q-client': ui.q.client = el.value; render(); break;
     case 'q-year': ui.q.year = el.value; render(); break;
