@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.42';
+const VERSION = 'V.2026.43';
 const CHANGELOG = [
+  ['V.2026.43', '2026-12-22', 'Por programar: las rutas de Temporadas aparecen en su día de entrega (antes, el de carga). Al programarlas la alerta pasa a verde.'],
   ['V.2026.42', '2026-12-16', 'Z18: total de parrillas a trasladar según los viajes programados (GMC, AXEL, GRANDE y apoyo), con las parrillas por viaje de la tabla de traslados de Control Producción.'],
   ['V.2026.41', '2026-12-12', 'Listas desplegables (camión, chofer, ayudantes, empaques, apoyo Z18) sin saltos: el selector se queda en su lugar al elegir, y la lista de ayudantes conserva su posición y lo buscado.'],
   ['V.2026.40', '2026-12-12', 'Ruta fija: el texto de «Activa» ya no se encima con los días. El Centro de Control muestra la versión correcta.'],
@@ -438,7 +439,7 @@ let resumenPrevio = '';
 /* ---------------- Por programar: Temporadas y Pedidos ----------------
    Con la Agenda dentro del Centro (/apps/agenda) se leen directo los datos de Temporadas (rz.temporadas)
    y de Pedidos (pedpana.col). Entran sólo las rutas de temporada marcadas «Agenda» en Temporadas (el día
-   de CARGA) y los pedidos con el cheque «Agenda» (el día de DESPACHO = día de entrega del pedido).
+   de ENTREGA en tienda; la clave es TE|… porque antes se usaba el de carga con T|…) y los pedidos con el cheque «Agenda» (el día de DESPACHO = día de entrega del pedido).
    Una ruta programada desde aquí queda ligada (origen) y el pendiente se da por hecho; «Ya está» lo
    cierra a mano. El cliente que se elija queda recordado para la próxima. */
 const lsCache = {};
@@ -478,12 +479,12 @@ function pendientesLocal(f) {
     if (t.activa === false || !(t.agendaRutas || []).length) return;
     const rs = new Set(t.agendaRutas), g = {};
     (t.lineas || []).forEach((l) => {
-      if (l.carga !== f || !rs.has(l.ruta || '')) return;
+      if ((l.entrega || l.carga) !== f || !rs.has(l.ruta || '')) return;
       const o = g[l.ruta || ''] || (g[l.ruta || ''] = { tiendas: new Set(), q: {} });
       o.tiendas.add(l.suc); Object.entries(l.q || {}).forEach(([c, n]) => { o.q[c] = (o.q[c] || 0) + (+n || 0); });
     });
     Object.entries(g).sort(([a], [b]) => a.localeCompare(b, 'es', { numeric: true })).forEach(([ruta, o]) => out.push({
-      key: 'T|' + t.id + '|' + ruta + '|' + f, map: 'T|' + String(t.cadena || t.nombre || '').toUpperCase(), origen: 'Temporada',
+      key: 'TE|' + t.id + '|' + ruta + '|' + f, map: 'T|' + String(t.cadena || t.nombre || '').toUpperCase(), origen: 'Temporada',
       titulo: [t.cadena, t.nombre].filter(Boolean).join(' · '),
       sub: (/^ruta\b/i.test(ruta) ? ruta : 'Ruta ' + ruta) + ' · ' + o.tiendas.size + (o.tiendas.size === 1 ? ' tienda' : ' tiendas') + ' · ' + Object.entries(o.q).filter(([, n]) => n).map(([c, n]) => c + ' ' + fmtN(n)).join(' · '),
     }));
@@ -506,7 +507,7 @@ function pendHecho(key, day) {
 function pendHtml(day) {
   const pend = pendientesDe(ui.date); if (!pend.length) return '';
   const falta = pend.filter((p) => !pendHecho(p.key, day)).length;
-  return `<div class="pend-box"><div class="pend-h">Por programar${falta ? ` <span class="pend-n">${falta}</span>` : ' · todo programado'}</div>${pend.map((p) => {
+  return `<div class="pend-box${falta ? '' : ' listo'}"><div class="pend-h">Por programar${falta ? ` <span class="pend-n">${falta}</span>` : ' · ✓ todo programado'}</div>${pend.map((p) => {
     const st = pendHecho(p.key, day);
     return `<div class="pend${st ? ' ok' : ''}"><span class="tag">${p.origen}</span><div class="pend-t"><b>${esc(p.titulo)}</b><div class="muted">${esc(p.sub)}</div></div>
       ${st ? `<span class="pend-ok">✓ ${st === 'ruta' ? 'Programada' : 'Ya está'}</span>${st === 'manual' ? `<button class="btn sm ghost" data-act="pend-undo" data-k="${esc(p.key)}">Deshacer</button>` : ''}`
