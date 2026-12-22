@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.43';
+const VERSION = 'V.2026.44';
 const CHANGELOG = [
+  ['V.2026.44', '2026-12-22', 'Por programar: se lee el número de pendientes.'],
   ['V.2026.43', '2026-12-22', 'Por programar: las rutas de Temporadas aparecen en su día de entrega (antes, el de carga). Al programarlas la alerta pasa a verde.'],
   ['V.2026.42', '2026-12-16', 'Z18: total de parrillas a trasladar según los viajes programados (GMC, AXEL, GRANDE y apoyo), con las parrillas por viaje de la tabla de traslados de Control Producción.'],
   ['V.2026.41', '2026-12-12', 'Listas desplegables (camión, chofer, ayudantes, empaques, apoyo Z18) sin saltos: el selector se queda en su lugar al elegir, y la lista de ayudantes conserva su posición y lo buscado.'],
