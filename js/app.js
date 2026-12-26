@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 
-const VERSION = 'V.2026.44';
+const VERSION = 'V.2026.45';
 const CHANGELOG = [
+  ['V.2026.45', '2026-12-26', 'Ausencias: al guardar cualquier permiso, falta, cita, suspensión o vacaciones se ofrece compartir el aviso en ese momento, desde Ausencias o desde el día. Antes dependía del motivo.'],
   ['V.2026.44', '2026-12-22', 'Por programar: se lee el número de pendientes.'],
   ['V.2026.43', '2026-12-22', 'Por programar: las rutas de Temporadas aparecen en su día de entrega (antes, el de carga). Al programarlas la alerta pasa a verde.'],
   ['V.2026.42', '2026-12-16', 'Z18: total de parrillas a trasladar según los viajes programados (GMC, AXEL, GRANDE y apoyo), con las parrillas por viaje de la tabla de traslados de Control Producción.'],
@@ -1050,9 +1051,9 @@ function viewParams() {
   } else if (t === 'motivos') {
     const usos = {}; all('absences').forEach((a) => (usos[a.tipo] = (usos[a.tipo] || 0) + 1));
     body = `<div class="sec-h"><h2>Motivos de ausencia</h2><button class="btn sm dark" data-act="tipo-new">+ Motivo</button></div>
-      <div class="hint">Cambia el nombre o el color, cuántos días dura por defecto, si avisa por WhatsApp al registrarlo y si impide asignar rutas ese día. Los 5 motivos de fábrica no se borran, pero puedes ocultarlos.</div>
-      <div class="tbl-wrap"><table class="tbl"><tr><th>Color</th><th>Motivo</th><th>Días por defecto</th><th>Aviso WhatsApp</th><th>Bloquea rutas</th><th>Registros</th><th>Estado</th></tr>
-      ${tipoRecs().map((x) => `<tr class="click ${x.activo === false ? 'off' : ''}" data-act="tipo-edit" data-id="${x.id}"><td><span class="swatch" style="background:${esc(x.color)}"></span></td><td><b class="t-${x.id}">${esc(x.nombre)}</b>${SYS_TIPOS.has(x.id) ? ' <span class="small muted">· de fábrica</span>' : ''}</td><td>${+x.dias || 1}</td><td>${x.id === 'vacaciones' ? 'Al confirmar' : x.aviso ? 'Sí' : '—'}</td><td>${x.bloquea !== false ? 'Sí' : '—'}</td><td>${usos[x.id] || 0}</td><td>${x.activo === false ? 'Oculto' : 'Activo'}</td></tr>`).join('')}</table></div>`;
+      <div class="hint">Cambia el nombre o el color, cuántos días dura por defecto y si impide asignar rutas ese día. Al guardar una ausencia, de cualquier motivo, se ofrece compartir el aviso. Los 5 motivos de fábrica no se borran, pero puedes ocultarlos.</div>
+      <div class="tbl-wrap"><table class="tbl"><tr><th>Color</th><th>Motivo</th><th>Días por defecto</th><th>Bloquea rutas</th><th>Registros</th><th>Estado</th></tr>
+      ${tipoRecs().map((x) => `<tr class="click ${x.activo === false ? 'off' : ''}" data-act="tipo-edit" data-id="${x.id}"><td><span class="swatch" style="background:${esc(x.color)}"></span></td><td><b class="t-${x.id}">${esc(x.nombre)}</b>${SYS_TIPOS.has(x.id) ? ' <span class="small muted">· de fábrica</span>' : ''}</td><td>${+x.dias || 1}</td><td>${x.bloquea !== false ? 'Sí' : '—'}</td><td>${usos[x.id] || 0}</td><td>${x.activo === false ? 'Oculto' : 'Activo'}</td></tr>`).join('')}</table></div>`;
   } else {
     const hs = all('holidays').sort((a, b) => a.fecha.localeCompare(b.fecha));
     body = `<div class="sec-h"><h2>Feriados</h2><button class="btn sm dark" data-act="hol-new">+ Feriado</button></div>
@@ -1447,7 +1448,7 @@ function drawAbs() {
     <div class="hint">${dias} día(s) calendario${TIPOS[a.tipo].dias > 1 ? ' · normalmente ' + TIPOS[a.tipo].dias : ''}</div>
     ${a.tipo === 'vacaciones' ? `<div class="field"><span class="flabel">Estado</span><div class="seg"><button type="button" class="btn ${a.estado === 'solicitada' ? 'navy' : ''}" data-aact="estado" data-k="solicitada">Solicitadas (aprox.)</button><button type="button" class="btn ${a.estado === 'confirmada' ? 'navy' : ''}" data-aact="estado" data-k="confirmada">Confirmadas por RRHH</button></div></div>` : ''}
     <div class="field"><label for="a-m">${a.tipo === 'falta' ? 'Motivo (vacío si no se reportó)' : a.tipo === 'cita' ? 'Detalle (hora, clínica…)' : a.tipo === 'igss' ? 'Detalle (opcional)' : 'Motivo'}</label><input id="a-m" class="inp" value="${esc(a.motivo)}" data-achange="motivo"></div>
-    ${!isNew ? `<div class="row"><button type="button" class="btn sm wa" data-act="wa" data-id="${a.id}">${ic('wa')}Enviar por WhatsApp</button>${a.comunicado ? '<span class="small t-permiso">Enviado ' + new Date(a.comunicado).toLocaleDateString('es-GT') + '</span>' : ''}</div>` : ''}
+    ${!isNew ? `<div class="row"><button type="button" class="btn sm wa" data-act="wa" data-id="${a.id}">${ic('wa')}Compartir aviso</button>${a.comunicado ? '<span class="small t-permiso">Enviado ' + new Date(a.comunicado).toLocaleDateString('es-GT') + '</span>' : ''}</div>` : ''}
     <div class="modal-foot">${!isNew ? '<button class="btn danger left" data-aact="del">Borrar</button>' : ''}<button class="btn" data-close>Cancelar</button><button class="btn dark" data-aact="save">Guardar</button></div>`, modalCtx);
 }
 function absAction(act, el) {
@@ -1629,19 +1630,17 @@ function waSampleVars(kind) {
   const a = Object.assign({}, WA_SAMPLE, { tipo, estado: kind === 'solicitud' ? 'solicitada' : 'confirmada', hasta: tipo === 'vacaciones' ? addDays(todayISO(), 14) : todayISO(), motivo: tipo === 'vacaciones' ? '' : WA_SAMPLE.motivo });
   return Object.assign(waVars(a), { nombre: 'María López', tarjeta: '10452', puesto: 'Verificadora', area: 'Despacho' });
 }
-function shouldNotify(a, before) {
-  if (a.tipo !== 'vacaciones' && TIPOS[a.tipo].aviso) return !before || before.tipo !== a.tipo || !a.comunicado;
-  if (a.tipo === 'vacaciones' && a.estado === 'confirmada') return !before || before.estado !== 'confirmada' || before.tipo !== 'vacaciones';
-  return false;
-}
+/* Al guardar se ofrece compartir el aviso, sea cual sea el motivo: siempre que es nueva y, al editar, si cambió
+   algo que sale en el mensaje (colaborador, fechas, motivo, estado). Con «Ahora no» sólo queda guardada. */
+function shouldNotify(a, before) { return !before || waKind(a) !== waKind(before) || waText(a) !== waText(before); }
 function waModal(id, auto) {
   const a = get('absences', id); if (!a) return;
   modalCtx = { kind: 'wa', id };
-  modal(`<h2>${auto ? 'Comunicar por WhatsApp' : 'Enviar por WhatsApp'}</h2>
-    <div class="hint">Mensaje armado con la plantilla “${esc(waTitle(a))}”. Luego elige WhatsApp y marca los dos chats; puedes seleccionar ambos a la vez. <a href="#" data-act="wa-edit-tpl" data-id="${a.id}">Editar plantilla</a></div>
+  modal(`<h2>${auto ? 'Guardado. ¿Compartir el aviso?' : 'Compartir el aviso'}</h2>
+    <div class="hint">Mensaje armado con la plantilla “${esc(waTitle(a))}”. Toca Compartir, elige WhatsApp y marca los dos chats; puedes seleccionar ambos a la vez. <a href="#" data-act="wa-edit-tpl" data-id="${a.id}">Editar plantilla</a></div>
     <textarea id="wa-text" class="inp" style="min-height:170px">${esc(waText(a))}</textarea>
     ${a.comunicado ? `<div class="small t-permiso">Ya enviado el ${new Date(a.comunicado).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' })}</div>` : ''}
-    <div class="modal-foot"><button class="btn" data-close>${auto ? 'Ahora no' : 'Cerrar'}</button><button class="btn" data-wact="copy">Copiar</button><button class="btn wa" data-wact="send">${ic('wa')}Enviar por WhatsApp</button></div>`, modalCtx);
+    <div class="modal-foot"><button class="btn" data-close>${auto ? 'Ahora no' : 'Cerrar'}</button><button class="btn" data-wact="copy">Copiar</button><button class="btn wa" data-wact="send">${ic('wa')}Compartir</button></div>`, modalCtx);
 }
 async function waAction(act) {
   const id = modalCtx.id, text = $('#wa-text').value.trim();
@@ -1680,7 +1679,6 @@ function drawTipo() {
       <label class="swatch-btn custom" title="Otro color"><input type="color" value="${esc(t.color)}" data-ychange="color" aria-label="Otro color"></label></div>
       <div class="row"><span class="pill t-x" style="color:${esc(t.color)};border-color:${esc(t.color)}">${esc(t.nombre || 'Vista previa')}</span><span class="bar-prev" style="background:${esc(t.color)};color:${textOn(t.color)}">${esc(t.nombre || 'Vista previa')}</span></div></div>
     <div class="field"><label for="y-d">Días por defecto al registrarlo</label><input id="y-d" class="inp" type="number" min="1" max="60" style="max-width:120px" value="${+t.dias || 1}" data-ychange="dias"></div>
-    ${t.id === 'vacaciones' ? '<div class="hint">Vacaciones avisa por WhatsApp al confirmarlas por RRHH y revisa traslapes; eso no cambia.</div>' : tog('aviso', 'Al registrarlo, abrir el aviso por WhatsApp', 'Sí', 'No')}
     ${tog('bloquea', 'Impide asignarle rutas ese día', 'Sí', 'No')}
     ${tog('activo', 'Estado', 'Activo', 'Oculto')}
     <div class="modal-foot">${!isNew && !sys ? '<button class="btn danger left" data-yact="del">Borrar</button>' : ''}<button class="btn" data-close>Cancelar</button><button class="btn dark" data-yact="save">Guardar</button></div>`, modalCtx);
